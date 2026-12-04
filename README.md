@@ -1,10 +1,10 @@
 # agy-visual-reading
 
-Native visual reading aid plugin and global skill for **Google Antigravity (AGY)** — built for both interactive chat conversations and unattended `/automation` scheduled tasks.
+Smart visual reading aid and adaptive rich-page orchestration plugin + global skill for **Google Antigravity (AGY)** — built for interactive chat conversations, inline smart pages/widgets, and unattended `/automation` scheduled tasks.
 
 ## Overview
 
-`agy-visual-reading` pairs a lightweight local MCP server (`agy-inline-cards`) with a global skill (`visual-reading`) so Antigravity can enhance deep written answers with crisp, zero-flicker, zero-truncation native Markdown visuals — **without shrinking prose depth, forcing rigid templates, or slowing down quick Q&A**.
+`agy-visual-reading` pairs a lightweight local MCP server (`agy-inline-cards`) with a global skill (`visual-reading`) so Antigravity turns deep written answers into **smart, comprehension-driven visual pages** — combining crisp native Markdown photography, layered vector diagrams, zero-overlap range charts, inline interactive HTML pages/widgets (`generative_ui`), and custom AI schematics (`image-generator`) with zero flicker, zero truncation, and zero latency overhead on quick Q&A.
 
 ### Core Principles
 
