@@ -272,11 +272,273 @@ function enrichSearchQuery(rawQuery, kind) {
   return hasCjk ? `高清 好看的 ${q} 实拍照片` : `beautiful ${q} clean photography`;
 }
 
+const OBJECT_FLUFF_WORDS = new Set([
+  "photo",
+  "photos",
+  "photograph",
+  "photography",
+  "picture",
+  "image",
+  "product",
+  "official",
+  "clean",
+  "studio",
+  "isolated",
+  "background",
+  "white",
+  "black",
+  "midnight",
+  "silver",
+  "blue",
+  "red",
+  "green",
+  "gray",
+  "grey",
+  "gold",
+  "pink",
+  "purple",
+  "sandstone",
+  "graphite",
+  "titanium",
+  "matte",
+  "glossy",
+  "high",
+  "quality",
+  "beautiful",
+  "aesthetic",
+  "wireless",
+  "bluetooth",
+  "noise",
+  "cancelling",
+  "canceling",
+  "active",
+  "anc",
+  "edition",
+  "version",
+  "series",
+  "model",
+  "new",
+  "latest",
+  "usb",
+  "usbc",
+  "usb-c",
+  "type-c",
+  "and",
+  "the",
+  "with",
+  "for",
+  "from",
+]);
+
+const OBJECT_GENERIC_CATEGORY_WORDS = new Set([
+  "headphone",
+  "headphones",
+  "headset",
+  "over-ear",
+  "on-ear",
+  "earbud",
+  "earbuds",
+  "earphone",
+  "earphones",
+  "speaker",
+  "speakers",
+  "loudspeaker",
+  "soundbar",
+  "subwoofer",
+  "camera",
+  "lens",
+  "grinder",
+  "dripper",
+  "kettle",
+  "coffee",
+  "espresso",
+  "machine",
+  "laptop",
+  "notebook",
+  "smartphone",
+  "phone",
+  "tablet",
+  "watch",
+  "smartwatch",
+  "keyboard",
+  "mouse",
+  "monitor",
+  "gpu",
+  "graphics",
+  "card",
+  "router",
+  "microphone",
+  "mic",
+  "console",
+  "controller",
+  "drone",
+  "car",
+  "bike",
+  "bicycle",
+  "shoe",
+  "shoes",
+  "sneaker",
+  "sneakers",
+  "bottle",
+  "cup",
+  "mug",
+  "pan",
+  "pot",
+  "knife",
+]);
+
+const OBJECT_CATEGORY_GUARDS = [
+  {
+    queryRe: /\b(headphones?|headsets?|over-?ear|on-?ear)\b/i,
+    positiveRe: /\b(headphones?|headsets?|over-?ear|on-?ear|ear\s?cups?|headband)\b/i,
+    conflictRe: /\b(loudspeakers?|floorstanding|bookshelf\s+speakers?|subwoofers?|soundbars?|speakers?|woofers?|tweeters?|turntables?|amplifiers?|av\s+receivers?|in-?ear\s+earbuds?|earbuds?|tws)\b/i,
+  },
+  {
+    queryRe: /\b(earbuds?|in-?ear|earphones?|tws|airpods\s+pro)\b/i,
+    positiveRe: /\b(earbuds?|in-?ear|earphones?|tws|airpods\s+pro)\b/i,
+    conflictRe: /\b(over-?ear\s+headphones?|floorstanding|loudspeakers?|soundbars?|subwoofers?)\b/i,
+  },
+  {
+    queryRe: /\b(speakers?|loudspeakers?|soundbars?|subwoofers?)\b/i,
+    positiveRe: /\b(speakers?|loudspeakers?|soundbars?|subwoofers?|woofer|tweeter)\b/i,
+    conflictRe: /\b(headphones?|headsets?|earbuds?|earphones?)\b/i,
+  },
+  {
+    queryRe: /\b(cameras?|mirrorless|dslr)\b/i,
+    positiveRe: /\b(camera|mirrorless|dslr|body|viewfinder)\b/i,
+    conflictRe: /\b(tripod\s+only|camera\s+bag|backpack|memory\s+card|sd\s+card|battery\s+charger)\b/i,
+  },
+  {
+    queryRe: /\b(laptops?|notebooks?|macbooks?|thinkpads?|ultrabooks?)\b/i,
+    positiveRe: /\b(laptop|notebook|macbook|thinkpad|keyboard|screen)\b/i,
+    conflictRe: /\b(smartphone|iphone|phone\s+case|smartwatch|earbuds?|power\s+bank)\b/i,
+  },
+  {
+    queryRe: /\b(smartphones?|iphones?|(?<!head|micro|ear)phones?)\b/i,
+    positiveRe: /\b(smartphone|iphone|phone|handset|mobile)\b/i,
+    conflictRe: /\b(laptop|macbook|tablet|ipad|smartwatch|headphones?|floorstanding|speaker)\b/i,
+  },
+  {
+    queryRe: /\b(gpus?|graphics\s+cards?|rtx\s*\d+|radeon|geforce)\b/i,
+    positiveRe: /\b(graphics\s+card|gpu|rtx|radeon|geforce|founders\s+edition|video\s+card)\b/i,
+    conflictRe: /\b(gaming\s+laptop|monitor|keyboard|mouse|motherboard|power\s+supply)\b/i,
+  },
+];
+
+function parseObjectQuery(rawQuery) {
+  const q = (rawQuery || "").trim();
+  const low = q.toLowerCase();
+  const isMappedGeneric = Boolean(OBJECT_QUERY_MAP[low]);
+  const rawTokens = q
+    .replace(/[()（）[\]【】,/|+]+/g, " ")
+    .split(/\s+/)
+    .map((t) => t.replace(/^[^a-zA-Z0-9\u4e00-\u9fff]+|[^a-zA-Z0-9\u4e00-\u9fff]+$/g, ""))
+    .filter(Boolean);
+
+  const modelCodes = [];
+  const subjectWords = [];
+  const categoryWords = [];
+  const seenCode = new Set();
+  const seenSub = new Set();
+
+  for (let i = 0; i < rawTokens.length; i++) {
+    const tok = rawTokens[i];
+    const tl = tok.toLowerCase();
+    if (!tl || tl === "&" || OBJECT_FLUFF_WORDS.has(tl)) continue;
+
+    if (OBJECT_GENERIC_CATEGORY_WORDS.has(tl)) {
+      if (!categoryWords.includes(tl)) categoryWords.push(tl);
+      continue;
+    }
+
+    const isPureYear = /^(19|20)\d{2}$/.test(tl);
+    const isSpecUnit = /^(4k|8k|5g|4g|3d|2d|usb-?c|usbc|\d+gb|\d+tb|\d+mm|\d+w|\d+hz|\d+mah)$/i.test(tl);
+    const hasDigit = /\d/.test(tl);
+    const isRomanGen = /^(ii|iii|iv|vi|mk2|mk3|mk4|gen2|gen3|gen4)$/i.test(tl);
+
+    if (!isPureYear && !isSpecUnit && ((hasDigit && tl.length >= 2) || isRomanGen)) {
+      if (!seenCode.has(tl)) {
+        seenCode.add(tl);
+        modelCodes.push(tl);
+      }
+      continue;
+    }
+    // Single-digit generation right after a product word (e.g. "Momentum 4", "Ode 2")
+    if (/^[1-9]$/.test(tl) && i > 0) {
+      const prev = rawTokens[i - 1].toLowerCase();
+      if (prev.length >= 2 && !OBJECT_FLUFF_WORDS.has(prev) && !OBJECT_GENERIC_CATEGORY_WORDS.has(prev)) {
+        const combo = `${prev} ${tl}`;
+        if (!seenCode.has(combo)) {
+          seenCode.add(combo);
+          modelCodes.push(combo);
+        }
+        continue;
+      }
+    }
+    if (tl.length >= 2 && !seenSub.has(tl)) {
+      seenSub.add(tl);
+      subjectWords.push(tl);
+    }
+  }
+
+  const capitalizedCount = rawTokens.filter((t) => /^[A-Z][a-zA-Z0-9-]*/.test(t)).length;
+  const isSpecificProduct =
+    !isMappedGeneric &&
+    (modelCodes.length > 0 || (subjectWords.length >= 2 && (capitalizedCount >= 2 || categoryWords.length > 0)));
+
+  return {
+    isMappedGeneric,
+    isSpecificProduct,
+    modelCodes,
+    subjectWords,
+    categoryWords,
+    rawTokens,
+  };
+}
+
+function tokenMatchesHaystack(token, haystack, compactHaystack) {
+  const tl = token.toLowerCase();
+  if (haystack.includes(tl)) return true;
+  const compactTok = tl.replace(/[-_\s]+/g, "");
+  if (compactTok.length >= 3 && compactHaystack.includes(compactTok)) return true;
+  if (tl.includes("-")) {
+    const parts = tl.split("-").filter((p) => p.length >= 3 && /\d/.test(p));
+    if (parts.some((p) => haystack.includes(p) || compactHaystack.includes(p))) return true;
+  }
+  return false;
+}
+
+function hasObjectCategoryConflict(rawQuery, haystack) {
+  for (const guard of OBJECT_CATEGORY_GUARDS) {
+    if (guard.queryRe.test(rawQuery)) {
+      if (guard.conflictRe.test(haystack) && !guard.positiveRe.test(haystack)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function buildRelaxedObjectQuery(rawQuery) {
+  const parsed = parseObjectQuery(rawQuery);
+  const keep = [];
+  for (const tok of parsed.rawTokens) {
+    const tl = tok.toLowerCase();
+    if (OBJECT_FLUFF_WORDS.has(tl)) continue;
+    keep.push(tok);
+  }
+  if (keep.length === 0) return "";
+  const base = keep.join(" ");
+  const candidate = /\b(photo|product)\b/i.test(base) ? base : `${base} product photo`;
+  return candidate.toLowerCase() === rawQuery.trim().toLowerCase() ? "" : candidate;
+}
+
 async function searchTavilyPhoto(query, kind, skipEnrich = false) {
   const apiKey = process.env.TAVILY_API_KEY || "";
   if (!apiKey) return [];
 
   const searchQ = skipEnrich ? query.trim() : enrichSearchQuery(query, kind);
+  const objMeta = kind === "object" ? parseObjectQuery(query) : null;
   try {
     const resp = await fetchWithTimeout(
       "https://api.tavily.com/search",
@@ -286,7 +548,7 @@ async function searchTavilyPhoto(query, kind, skipEnrich = false) {
         body: JSON.stringify({
           api_key: apiKey,
           query: searchQ,
-          max_results: 3,
+          max_results: kind === "object" ? 5 : 3,
           include_images: true,
           include_image_descriptions: true,
           search_depth: "basic",
@@ -375,15 +637,78 @@ async function searchTavilyPhoto(query, kind, skipEnrich = false) {
           }
           if (/i\.ytimg\.com\/vi\/.*\/hqdefault/i.test(ul)) score -= 18;
         } else {
-          for (const w of rawWords) {
-            if (dl.includes(w) || ul.includes(w)) score += 8;
-          }
-          if (/(fresh|glossy|wooden|table|close-up|bowl|bright|vibrant|hardware|product|device|graphics card|founders edition)/i.test(dl)) {
-            score += 12;
+          const hay = `${ul} ${dl}`;
+          const compactHay = hay.replace(/[-_\s]+/g, "");
+          const hasDesc = dl.length > 10;
+
+          if (objMeta?.isSpecificProduct) {
+            let matchedCodes = 0;
+            for (const code of objMeta.modelCodes) {
+              if (tokenMatchesHaystack(code, hay, compactHay)) {
+                score += 24;
+                matchedCodes++;
+              }
+            }
+            let matchedSub = 0;
+            for (const sw of objMeta.subjectWords) {
+              if (tokenMatchesHaystack(sw, hay, compactHay)) {
+                score += 10;
+                matchedSub++;
+              }
+            }
+            for (const cw of objMeta.categoryWords) {
+              if (tokenMatchesHaystack(cw, hay, compactHay)) {
+                score += 10;
+              }
+            }
+
+            // Hard guard: reject wrong-SKU images when query contains explicit model codes (e.g. Px7 S2e / WH-1000XM5)
+            if (objMeta.modelCodes.length > 0 && matchedCodes === 0 && hasDesc) {
+              score -= 70;
+            } else if (objMeta.modelCodes.length >= 2 && matchedCodes < objMeta.modelCodes.length && hasDesc) {
+              score -= 18;
+            }
+            if (objMeta.subjectWords.length >= 2 && matchedSub === 0 && hasDesc) {
+              score -= 50;
+            }
+
+            // Hard guard: reject cross-category brand mismatches (e.g. B&W wooden floorstanding speakers for Px7 S2e headphones)
+            if (hasObjectCategoryConflict(query, hay)) {
+              score -= 80;
+            }
+
+            // Reward clean studio full-product imagery
+            if (/(white background|plain background|light background|gray background|grey background|studio|product photo|product image|isolated|full view|front view|three-quarter|angled view|sleek)/i.test(dl)) {
+              score += 18;
+            }
+            if (/(store\.storeimages\.cdn-apple\.com|bowerswilkins\.com|sony\.com|bose\.com|sennheiser-hearing\.com|audioadvisor\.com|crutchfield|bhphotovideo|rtings\.com|soundguys\.com|whathifi|cdn\.shopify\.com|images\.ctfassets\.net)/i.test(ul)) {
+              score += 14;
+            }
+
+            // Penalize zoomed-in close-ups, accessories, boxes, collages & people wearing the product (unless explicitly requested)
+            if (!/\b(close-?up|macro|detail)\b/i.test(query) && /(close-?up|macro|cropped|zoomed|detail shot|partial view)/i.test(dl)) {
+              score -= 36;
+            }
+            if (!/\b(case|box|packaging|cable|earpad|stand|comparison|versus|vs)\b/i.test(query)) {
+              if (/(packaging|retail box|unboxing|carrying case|travel case|hard case|replacement ear|earpad|ear cushion|cable only|charging cable|adapter|stand only|holder|collage|comparison|lineup|versus|spec sheet|infographic|screenshot)/i.test(hay)) {
+                score -= 34;
+              }
+            }
+            if (!/\b(wearing|person|man|woman|model|portrait)\b/i.test(query) && /(person wearing|woman wearing|man wearing|model wearing|wearing headphones|wearing the)/i.test(dl)) {
+              score -= 22;
+            }
+          } else {
+            for (const w of rawWords) {
+              if (dl.includes(w) || ul.includes(w)) score += 8;
+            }
+            if (/(fresh|glossy|wooden|table|bowl|bright|vibrant|hardware|product|device|graphics card|founders edition)/i.test(dl)) {
+              score += 12;
+            }
           }
         }
         return { ...item, score };
       })
+      .filter((item) => !(kind === "object" && objMeta?.isSpecificProduct && item.score <= -20))
       .sort((a, b) => b.score - a.score);
 
     return candidates.slice(0, 7).map((top) => ({
@@ -443,6 +768,25 @@ async function resolveQueryToImageCandidates(query, kind) {
 
   const boosted = enrichSearchQuery(q, "object");
   const hasCjk = /[\u4e00-\u9fff]/.test(boosted);
+  const objMeta = parseObjectQuery(q);
+
+  // For specific commercial product models (e.g. AirPods Max, B&W Px7 S2e, RTX 5090),
+  // NEVER let Openverse (generic CC stock/Flickr) hijack slot #1 ahead of Tavily!
+  if (objMeta.isSpecificProduct) {
+    const tvList = await searchTavilyPhoto(q, "object");
+    for (const c of tvList) pushUnique(c);
+    if (out.length === 0) {
+      const cleanName = extractCleanWikiSubject(q);
+      const [wikiEn, wikiZh] = await Promise.all([
+        fetchWikiSummaryThumb("en", cleanName, q),
+        fetchWikiSummaryThumb("zh", cleanName, q),
+      ]);
+      if (wikiEn) pushUnique(wikiEn);
+      if (wikiZh) pushUnique(wikiZh);
+    }
+    return out;
+  }
+
   if (!hasCjk) {
     const [ov, tvList] = await Promise.all([
       searchOpenversePhoto(boosted.replace(/\bclean photography\b/gi, "").trim()),
@@ -568,7 +912,7 @@ export class ImageResolver {
   _fileFor(keyType, keyValue, kind) {
     const safeKind = this._normalizeKind(kind);
     const dims = this._dimsFor(safeKind);
-    const ver = safeKind === "scene" ? "v14" : "v13";
+    const ver = safeKind === "portrait" ? "v13" : "v14";
     const hash = crypto
       .createHash("sha256")
       .update(`${ver}|${keyType}|${safeKind}|${keyValue.trim().toLowerCase()}`)
@@ -612,7 +956,7 @@ export class ImageResolver {
       if (res.ok) {
         return { ok: true, credit: cand.credit || "", width: res.width, height: res.height };
       }
-      if ((safeKind === "portrait" || safeKind === "scene") && fallbackBufs.length < 2) {
+      if (fallbackBufs.length < 2) {
         fallbackBufs.push({ buf, credit: cand.credit || "" });
       }
     }
@@ -645,7 +989,7 @@ export class ImageResolver {
         return { ...target, ...dims, fileUrl: pathToFileURL(target.filePath).href, cached: true };
       }
       const candidates = await resolveQueryToImageCandidates(query, safeKind);
-      const pass1 = await this._tryCandidates(candidates, safeKind, target.filePath, 4);
+      const pass1 = await this._tryCandidates(candidates, safeKind, target.filePath, safeKind === "object" ? 6 : 4);
       if (pass1.ok) {
         return {
           ...target,
@@ -657,18 +1001,20 @@ export class ImageResolver {
         };
       }
 
-      // Pass 2: concise relaxed query fallback (for both portraits and scenes like Waymo!)
+      // Pass 2: concise relaxed query fallback (for objects, preserve model codes + category noun — NEVER slice words[0..3]!)
       let relaxed = "";
       if (safeKind === "portrait") {
         const cleanSub = extractCleanWikiSubject(query);
         relaxed = cleanSub && cleanSub.split(/\s+/).length >= 2 ? `${cleanSub} photo` : "";
+      } else if (safeKind === "object") {
+        relaxed = buildRelaxedObjectQuery(query);
       } else {
         const words = query.trim().split(/\s+/);
         if (words.length > 4) relaxed = `${words.slice(0, 3).join(" ")} photo`;
       }
       if (relaxed && relaxed.toLowerCase() !== query.trim().toLowerCase()) {
         const cands2 = await searchTavilyPhoto(relaxed, safeKind, true);
-        const pass2 = await this._tryCandidates(cands2, safeKind, target.filePath, 3);
+        const pass2 = await this._tryCandidates(cands2, safeKind, target.filePath, 4);
         if (pass2.ok) {
           return {
             ...target,

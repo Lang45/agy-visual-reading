@@ -215,17 +215,22 @@ def prepare_scene_or_object(im, rgb_np, kind, strict=True):
             return im.resize((rw, rh), Image.Resampling.LANCZOS), int(round(disp_w)), int(round(disp_h))
         return ImageOps.fit(im, (1440, 810), method=Image.Resampling.LANCZOS, centering=(0.5, 0.38)), 720, 405
 
-    if sw < 280 or sh < 180:
+    min_w, min_h = (320, 240) if strict else (240, 180)
+    if sw < min_w or sh < min_h:
         sys.exit(2)
-    # Medium, crisp product/hardware/object framing preserving natural ratio between 0.85 and 1.90
-    if 0.85 <= ratio_src <= 1.90:
-        disp_w = 360.0
-        disp_h = disp_w / ratio_src
-        if disp_h > 270.0:
-            disp_h = 270.0
-            disp_w = disp_h * ratio_src
-        return im.resize((int(round(disp_w * 2)), int(round(disp_h * 2))), Image.Resampling.LANCZOS), int(round(disp_w)), int(round(disp_h))
-    return ImageOps.fit(im, (720, 480), method=Image.Resampling.LANCZOS, centering=(0.5, 0.48)), 360, 240
+    # Reject absurd banner strips or ultra-tall skinny slivers (which are usually web banners or clipped cutouts)
+    min_ratio, max_ratio = (0.52, 2.25) if strict else (0.45, 2.50)
+    if ratio_src < min_ratio or ratio_src > max_ratio:
+        sys.exit(2)
+    # NEVER destructively center-crop product/object photos!
+    # Always preserve 100% of the full product uncropped inside a balanced medium box (max 360w x 280h).
+    disp_w = 360.0
+    disp_h = disp_w / ratio_src
+    if disp_h > 280.0:
+        disp_h = 280.0
+        disp_w = disp_h * ratio_src
+    rw, rh = int(round(disp_w * 2)), int(round(disp_h * 2))
+    return im.resize((rw, rh), Image.Resampling.LANCZOS), int(round(disp_w)), int(round(disp_h))
 
 
 def apply_rounded_frame(im, radius=24):

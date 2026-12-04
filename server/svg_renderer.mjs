@@ -1128,13 +1128,13 @@ function renderVerticalBars({ W, padX, title, subtitle, unit, items, reference, 
   return wrapChartSvg(W, plotBottom + maxBottomExtra + 10, svgParts.join(""));
 }
 
-function renderGroupedBars({ W, padX, title, subtitle, unit, items, seriesLabels }) {
+function renderGroupedBars({ W, padX, title, subtitle, unit, items, seriesLabels, theme }) {
   const svgParts = [];
   const primaryLabel = (Array.isArray(seriesLabels) && seriesLabels[0]) || "实测 / 当前";
   const secondaryLabel = (Array.isArray(seriesLabels) && seriesLabels[1]) || "基准 / 对比";
 
-  const firstToneKey = items.find((x) => x.tone && BAR_TONES[x.tone])?.tone || "blue";
-  const primaryPal = BAR_TONES[firstToneKey];
+  const chartTheme = resolveChartTheme(theme, items);
+  const primaryPal = BAR_TONES[chartTheme];
   const legend = [
     { label: secondaryLabel, color: "#CBD5E1", bold: false },
     { label: primaryLabel, color: primaryPal.accent, bold: true },
@@ -1169,6 +1169,7 @@ function renderGroupedBars({ W, padX, title, subtitle, unit, items, seriesLabels
   const barW = Math.max(16, Math.min(30, Math.floor((slot - 18) / 2.3)));
   const innerGap = 6;
   const maxLabelW = Math.max(60, slot - 6);
+  const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
   let maxBottomExtra = 34;
 
   items.forEach((it, idx) => {
@@ -1179,9 +1180,10 @@ function renderGroupedBars({ W, padX, title, subtitle, unit, items, seriesLabels
     const xPri = cx + innerGap / 2;
     const ySec = yOf(cmpVal);
     const yPri = yOf(val);
-    const itemToneKey = it.tone && BAR_TONES[it.tone] ? it.tone : firstToneKey;
+    const isHi = Boolean(it.highlight);
+    const itemToneKey = isHi && it.tone && BAR_TONES[it.tone] ? it.tone : chartTheme;
     const itemPal = BAR_TONES[itemToneKey];
-    const priGrad = it.highlight ? `bv-f-${itemToneKey}` : items.some((x) => x.highlight) ? `bv-s-${itemToneKey}` : `bv-f-${itemToneKey}`;
+    const priGrad = isHi ? `bv-f-${itemToneKey}` : hasExplicitHighlight ? `bv-s-${chartTheme}` : `bv-f-${chartTheme}`;
 
     svgParts.push(`<path d="${vBarTopRounded(xSec, ySec, barW, plotBottom, 5)}" fill="url(#bv-s-neutral)" />`);
     svgParts.push(`<path d="${vBarTopRounded(xPri, yPri, barW, plotBottom, 5)}" fill="url(#${priGrad})" />`);
@@ -1190,7 +1192,7 @@ function renderGroupedBars({ W, padX, title, subtitle, unit, items, seriesLabels
     const priStr = it.valueText || `${formatNumberStr(val)}${unit}`;
     svgParts.push(
       `<text x="${(xSec + barW / 2).toFixed(1)}" y="${(ySec - 7).toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="10.5" font-weight="500" fill="#64748B" font-family="${FONT_STACK}">${escXml(secStr)}</text>` +
-        `<text x="${(xPri + barW / 2).toFixed(1)}" y="${(yPri - 7).toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="11" font-weight="700" fill="${itemPal.text}" font-family="${FONT_STACK}">${escXml(priStr)}</text>`
+        `<text x="${(xPri + barW / 2).toFixed(1)}" y="${(yPri - 7).toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="11" font-weight="${isHi || !hasExplicitHighlight ? "700" : "600"}" fill="${isHi || !hasExplicitHighlight ? itemPal.text : itemPal.softText}" font-family="${FONT_STACK}">${escXml(priStr)}</text>`
     );
 
     const lblLines = wrapText(it.label, maxLabelW, 11.5, 2);
@@ -1214,8 +1216,10 @@ function renderGroupedBars({ W, padX, title, subtitle, unit, items, seriesLabels
   return wrapChartSvg(W, plotBottom + maxBottomExtra + 10, svgParts.join(""));
 }
 
-function renderDivergingBars({ W, padX, title, subtitle, unit, items, reference }) {
+function renderDivergingBars({ W, padX, title, subtitle, unit, items, reference, theme }) {
   const svgParts = [];
+  const chartTheme = resolveChartTheme(theme, items);
+  const themePal = BAR_TONES[chartTheme];
   let cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
   cursorY += 18;
 
@@ -1248,9 +1252,10 @@ function renderDivergingBars({ W, padX, title, subtitle, unit, items, reference 
   const baseLbl = (reference && reference.label) || `基准 0${unit}`;
   const baseW = Math.ceil(measureTextPx(baseLbl, 10)) + 16;
   const basePillX = Math.max(plotX, Math.min(W - padX - baseW, zeroX - baseW / 2));
+  const refPal = (reference?.tone && BAR_TONES[reference.tone]) || themePal;
   svgParts.push(
-    `<rect x="${basePillX.toFixed(1)}" y="${cursorY - 28}" width="${baseW}" height="18" rx="9" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1" />` +
-      `<text x="${(basePillX + baseW / 2).toFixed(1)}" y="${cursorY - 15.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#1D4ED8" font-family="${FONT_STACK}">${escXml(baseLbl)}</text>`
+    `<rect x="${basePillX.toFixed(1)}" y="${cursorY - 28}" width="${baseW}" height="18" rx="9" fill="${refPal.badgeBg}" stroke="${refPal.badgeBorder}" stroke-width="1" />` +
+      `<text x="${(basePillX + baseW / 2).toFixed(1)}" y="${cursorY - 15.5}" text-anchor="middle" font-size="10" font-weight="700" fill="${refPal.text}" font-family="${FONT_STACK}">${escXml(baseLbl)}</text>`
   );
 
   const maxAbs = Math.max(1, ...vals.map((v) => Math.abs(v)));
@@ -1279,7 +1284,7 @@ function renderDivergingBars({ W, padX, title, subtitle, unit, items, reference 
     const valStr = it.valueText || `${v > 0 ? "+" : ""}${formatNumberStr(v)}${unit}`;
 
     if (Math.abs(v) < 1e-9) {
-      const pal = BAR_TONES[it.tone] || BAR_TONES.blue;
+      const pal = (it.tone && BAR_TONES[it.tone]) || themePal;
       svgParts.push(
         `<circle cx="${zeroX.toFixed(1)}" cy="${(by + barH / 2).toFixed(1)}" r="5.5" fill="${pal.accent}" stroke="#FFFFFF" stroke-width="2" />` +
           `<text x="${(zeroX + 11).toFixed(1)}" y="${(by + barH / 2 + 4.5).toFixed(1)}" ${HALO_ATTR} font-size="12" font-weight="700" fill="${pal.text}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
@@ -1294,7 +1299,7 @@ function renderDivergingBars({ W, padX, title, subtitle, unit, items, reference 
         `<text x="${(xStart - 8).toFixed(1)}" y="${(by + barH / 2 + 4.5).toFixed(1)}" text-anchor="end" ${HALO_ATTR} font-size="12" font-weight="${isPeak ? "700" : "600"}" fill="${isPeak ? pal.text : pal.softText}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
       );
     } else {
-      const key = it.tone && BAR_TONES[it.tone] ? it.tone : isPeak ? "blue" : "neutral";
+      const key = it.tone && BAR_TONES[it.tone] ? it.tone : chartTheme;
       const pal = BAR_TONES[key];
       const bw = xOf(v) - zeroX;
       const gradId = isPeak ? `bh-f-${key}` : `bh-s-${key}`;
@@ -1668,10 +1673,10 @@ export function renderRangeBarsSvg({
     return renderVerticalBars({ W, padX, title, subtitle, unit, items: cleanItems, reference, theme });
   }
   if (m === "grouped") {
-    return renderGroupedBars({ W, padX, title, subtitle, unit, items: cleanItems, seriesLabels });
+    return renderGroupedBars({ W, padX, title, subtitle, unit, items: cleanItems, seriesLabels, theme });
   }
   if (m === "diverging") {
-    return renderDivergingBars({ W, padX, title, subtitle, unit, items: cleanItems, reference });
+    return renderDivergingBars({ W, padX, title, subtitle, unit, items: cleanItems, reference, theme });
   }
 
   const useCompactFloating =
