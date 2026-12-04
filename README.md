@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="#visual-showcase">Visual Showcase</a> ·
+  <a href="#real-world-photography-pipeline-prepare_photos">Photography Pipeline</a> ·
   <a href="#why-agy-visual-reading">Why This Architecture</a> ·
   <a href="#comprehension-routing-matrix">Routing Matrix</a> ·
   <a href="#quick-start">Quick Start</a> ·
@@ -31,7 +32,39 @@ Unlike heavy iframe card plugins or rigid "overview-card-at-top" templates, `agy
 
 ## Visual Showcase
 
-Both diagrams below are rendered directly by this repository's [`server/svg_renderer.mjs`](./server/svg_renderer.mjs) engine:
+Every asset below is generated directly by this repository's local media pipeline ([`server/process_image.py`](./server/process_image.py)) and vector engine ([`server/svg_renderer.mjs`](./server/svg_renderer.mjs)):
+
+### Real-World Photography (`prepare_photos` — CC0 Public Domain Fruit Demo)
+
+**Medium Object Framing (`kind: "object"` · uncropped natural proportions inside `360×280` · 2× Retina rounded WebP):**
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./docs/preview-photo-apple.webp" alt="Fresh red apple processed by agy-visual-reading" width="240" /><br/>
+      <sub><strong>Red Apple</strong> · <code>object</code> (360×238)</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./docs/preview-photo-strawberry.webp" alt="Fresh strawberries processed by agy-visual-reading" width="240" /><br/>
+      <sub><strong>Strawberries</strong> · <code>object</code> (360×240)</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./docs/preview-photo-lemon.webp" alt="Fresh lemons in wooden crate processed by agy-visual-reading" width="240" /><br/>
+      <sub><strong>Fresh Lemons</strong> · <code>object</code> (360×240)</sub>
+    </td>
+  </tr>
+</table>
+
+**Immersive Widescreen Scene Framing (`kind: "scene"` · `610–720px` wide · 2× Retina rounded WebP):**
+
+<p align="center">
+  <img src="./docs/preview-photo-market-scene.webp" alt="Open-air fruit market stall processed at widescreen scene framing" width="690" /><br/>
+  <sub><strong>Artisan Fruit Market Stall</strong> · <code>scene</code> (690×460)</sub>
+</p>
+
+<p align="center">
+  <sub><em>All four sample photos above are verified <strong>CC0 1.0 Public Domain</strong> works via StockSnap / Openverse (zero copyright restrictions), processed directly through <code>server/process_image.py</code>.</em></sub>
+</p>
 
 ### Layered Architecture Diagram (with Cross-Cutting `sideRail`)
 
@@ -44,6 +77,62 @@ Both diagrams below are rendered directly by this repository's [`server/svg_rend
 <p align="center">
   <img src="./docs/preview-range-bars.svg" alt="Multi-anchor range waterline chart rendered by agy-visual-reading" width="100%" />
 </p>
+
+---
+
+## Real-World Photography Pipeline (`prepare_photos`)
+
+`prepare_photos` concurrently resolves 1–18 real photographs into crisp, rounded, local 2× Retina `.webp` assets and returns block-safe Markdown HTML (`<p><img src="file:///..." width="..." alt="..." /></p>`), so the assistant can stream an entire illustrated article in a single unbroken turn.
+
+### Type-Adaptive Framing Tiers
+
+| `kind` | Display Footprint | Aspect & Cropping Policy | Built-In Quality & Accuracy Guards | Best Used For |
+| :--- | :--- | :--- | :--- | :--- |
+| **`portrait`** | Compact `~208px` H (natural aspect preserved) | Never force-crops normal headshots; falls back to face-centered crop only on extreme banners | OpenCV **YuNet** full-face completeness check; Wikipedia biography homonym guard; rejects group shots, YouTube thumbnails & stylized B&W halftone art | Founders, executives, scientists, actors, historical figures |
+| **`object`** | Medium `≤ 360px` W × `≤ 280px` H | **Zero destructive center-cropping** — tall items (headphones, grinders, bottles) & wide hardware stay 100% intact | Commercial SKU **model-code verification** + **cross-category conflict guard** (e.g., blocks speakers when querying headphones); penalizes cropped macro close-ups, boxes & cables; Tavily prioritized over CC stock for exact product models | Everyday produce & foods, consumer electronics, coffee gear, hardware SKUs |
+| **`scene`** | Immersive `610–720px` W (height capped `460px`) | Preserves natural widescreen proportions (`1.22–2.15`, e.g., `16:9 → 720×405`, `4:3 → 613×460`) | Minimum resolution & landscape aspect gate; rejects route maps, posters, DVD covers & low-res thumbnails | Landscapes, landmarks, architecture, railways, data centers, film stills |
+
+### Key Media Engineering Safeguards
+
+- **Smart Multi-Source Routing**: Portraits cross-check Wikipedia/Wikimedia + Tavily; generic everyday objects (like fruits) blend CC0/open photography (Openverse) with Tavily; exact commercial product SKUs route directly to Tavily first so generic stock repositories never hijack slot #1 with an unrelated product from the same brand.
+- **Model-Preserving Fallback**: When a Pass-1 query falls back to Pass-2 relaxation, filler adjectives (color, `"wireless"`, `"product photo"`) are stripped while **brand + alphanumeric model codes + category nouns are strictly preserved**.
+- **Clean Local Caching & Proxy Support**: Validated `.webp` outputs are cached locally for 7 days under `~/.gemini/antigravity/inline-cards-media/` (`v14` for `object`/`scene`, `v13` for `portrait`), inherit host proxy settings cleanly via `NODE_USE_ENV_PROXY=1`, and gracefully omit an image rather than inserting a mismatched photo.
+
+<details>
+<summary><strong>Example: <code>prepare_photos</code> JSON Payload (Fruit Guide)</strong></summary>
+
+```json
+{
+  "items": [
+    {
+      "id": "red-apple",
+      "kind": "object",
+      "query": "fresh red apple fruit photo",
+      "alt": "Fresh red apple"
+    },
+    {
+      "id": "strawberries",
+      "kind": "object",
+      "query": "fresh red strawberries fruit photo",
+      "alt": "Fresh ripe strawberries"
+    },
+    {
+      "id": "lemons",
+      "kind": "object",
+      "query": "fresh yellow lemons fruit photo",
+      "alt": "Fresh yellow lemons"
+    },
+    {
+      "id": "fruit-market",
+      "kind": "scene",
+      "query": "open air fruit market stall wide photo",
+      "alt": "Artisan fruit market stall"
+    }
+  ]
+}
+```
+
+</details>
 
 ---
 
@@ -193,6 +282,10 @@ agy-visual-reading/
 ├── mcp_config.json                                 # Eager MCP config (inherits host proxy env)
 ├── package.json                                    # Node.js manifest (@modelcontextprotocol/sdk)
 ├── docs/
+│   ├── preview-photo-apple.webp                    # CC0 fruit object preview (360×238)
+│   ├── preview-photo-strawberry.webp               # CC0 fruit object preview (360×240)
+│   ├── preview-photo-lemon.webp                    # CC0 fruit object preview (360×240)
+│   ├── preview-photo-market-scene.webp             # CC0 fruit market widescreen scene (690×460)
 │   ├── preview-architecture.svg                    # Real architecture SVG preview
 │   └── preview-range-bars.svg                      # Real range waterline SVG preview
 ├── rules/
@@ -202,9 +295,9 @@ agy-visual-reading/
 │       └── SKILL.md                                # Global skill (interactive chat + /automation)
 └── server/
     ├── index.mjs                                   # MCP server entry point (3 eager tools)
-    ├── image_fetcher.mjs                           # Parallel Wikipedia/Tavily resolver + local cache
-    ├── process_image.py                            # OpenCV YuNet face check + Retina rounded WebP
-    ├── svg_renderer.mjs                            # Layered architecture & range/compare SVG engine
+    ├── image_fetcher.mjs                           # Multi-source photo resolver + SKU/category guards + cache
+    ├── process_image.py                            # OpenCV YuNet face guard + uncropped Retina rounded WebP
+    ├── svg_renderer.mjs                            # Layered architecture & multi-form bar/range SVG engine
     └── models/
         └── face_detection_yunet_2023mar.onnx       # Lightweight YuNet face detection model
 ```
