@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "cards": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/index.mjs",
+        "--data-dir=${PLUGIN_DATA}"
+      ],
+      "env": {
+        "NODE_USE_ENV_PROXY": "1"
+      },
+      "tools": {
+        "prepare_photos": {
+          "eager": true
+        },
+        "render_architecture": {
+          "eager": true
+        },
+        "render_range_bars": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

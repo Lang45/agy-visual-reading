@@ -1,0 +1,13 @@
+{
+  "name": "agy-inline-cards",
+  "displayName": "阅读视觉辅助",
+  "version": "1.0.0",
+  "description": "面向 Antigravity 主聊天窗口与自动化任务的轻量原生视觉辅助运行时：以文字与排版为绝对主体，提供按类型分档画幅的真实摄影照（prepare_photos）、自然分层架构图（render_architecture）与零遮挡多锚点水位/对比图（render_range_bars），与全局技能「阅读视觉辅助」协同工作。",
+  "author": {
+    "name": "Lang45"
+  },
+  "suggestedPrompts": [
+    "按阅读视觉辅助技能，深度盘点冰岛五大自然奇观地貌与自驾取舍",
+    "按阅读视觉辅助技能，梳理精品手冲四大滤杯与家用磨豆机价位梯队"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "agy-inline-cards",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Antigravity native visual reading aid MCP server (photos, layered architecture SVG, range/compare bars SVG).",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0"
+  }
+}
