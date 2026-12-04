@@ -32,39 +32,7 @@ Unlike heavy iframe card plugins or rigid "overview-card-at-top" templates, `agy
 
 ## Visual Showcase
 
-Every asset below is generated directly by this repository's local media pipeline ([`server/process_image.py`](./server/process_image.py)) and vector engine ([`server/svg_renderer.mjs`](./server/svg_renderer.mjs)):
-
-### Real-World Photography (`prepare_photos` — CC0 Public Domain Fruit Demo)
-
-**Medium Object Framing (`kind: "object"` · uncropped natural proportions inside `360×280` · 2× Retina rounded WebP):**
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="./docs/preview-photo-apple.webp" alt="Fresh red apple processed by agy-visual-reading" width="240" /><br/>
-      <sub><strong>Red Apple</strong> · <code>object</code> (360×238)</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="./docs/preview-photo-strawberry.webp" alt="Fresh strawberries processed by agy-visual-reading" width="240" /><br/>
-      <sub><strong>Strawberries</strong> · <code>object</code> (360×240)</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="./docs/preview-photo-lemon.webp" alt="Fresh lemons in wooden crate processed by agy-visual-reading" width="240" /><br/>
-      <sub><strong>Fresh Lemons</strong> · <code>object</code> (360×240)</sub>
-    </td>
-  </tr>
-</table>
-
-**Immersive Widescreen Scene Framing (`kind: "scene"` · `610–720px` wide · 2× Retina rounded WebP):**
-
-<p align="center">
-  <img src="./docs/preview-photo-market-scene.webp" alt="Open-air fruit market stall processed at widescreen scene framing" width="690" /><br/>
-  <sub><strong>Artisan Fruit Market Stall</strong> · <code>scene</code> (690×460)</sub>
-</p>
-
-<p align="center">
-  <sub><em>All four sample photos above are verified <strong>CC0 1.0 Public Domain</strong> works via StockSnap / Openverse (zero copyright restrictions), processed directly through <code>server/process_image.py</code>.</em></sub>
-</p>
+Both diagrams below are rendered directly by this repository's [`server/svg_renderer.mjs`](./server/svg_renderer.mjs) engine:
 
 ### Layered Architecture Diagram (with Cross-Cutting `sideRail`)
 
@@ -282,10 +250,6 @@ agy-visual-reading/
 ├── mcp_config.json                                 # Eager MCP config (inherits host proxy env)
 ├── package.json                                    # Node.js manifest (@modelcontextprotocol/sdk)
 ├── docs/
-│   ├── preview-photo-apple.webp                    # CC0 fruit object preview (360×238)
-│   ├── preview-photo-strawberry.webp               # CC0 fruit object preview (360×240)
-│   ├── preview-photo-lemon.webp                    # CC0 fruit object preview (360×240)
-│   ├── preview-photo-market-scene.webp             # CC0 fruit market widescreen scene (690×460)
 │   ├── preview-architecture.svg                    # Real architecture SVG preview
 │   └── preview-range-bars.svg                      # Real range waterline SVG preview
 ├── rules/
