@@ -177,12 +177,34 @@ const RENDER_RANGE_BARS_SCHEMA = {
     },
     mode: {
       type: "string",
-      enum: ["range", "compare"],
-      description: "range 多锚点价格/区间水位条（默认）；compare 水平数值柱状对比图",
+      enum: ["auto", "horizontal", "vertical", "range", "grouped", "diverging", "compare"],
+      description:
+        "图表形态（默认 auto 按数据特征自动选型）：horizontal（兼容 compare）简约横柱；vertical 简约竖柱（3–6 项短标签）；range 悬浮区间带/多锚点价格水位；grouped 双柱分组对照（需 compareValue）；diverging 围绕 0 基准的双向正负偏差柱",
     },
     unit: {
       type: "string",
-      description: "数值单位（如 元、W、分、%）",
+      description: "数值单位（如 元、s、m、W、分、%）",
+    },
+    reference: {
+      type: "object",
+      additionalProperties: false,
+      description: "可选参考基准虚线（如均值、甜区阈值、基准线名称）",
+      required: ["value"],
+      properties: {
+        value: { type: "number" },
+        label: { type: "string" },
+        tone: {
+          type: "string",
+          enum: ["neutral", "blue", "green", "amber", "red", "purple", "teal"],
+        },
+      },
+    },
+    seriesLabels: {
+      type: "array",
+      minItems: 2,
+      maxItems: 2,
+      items: { type: "string" },
+      description: "grouped 模式的双系列图例名，如 ['实测值', '理论参考']",
     },
     items: {
       type: "array",
@@ -196,12 +218,19 @@ const RENDER_RANGE_BARS_SCHEMA = {
           label: { type: "string" },
           value: { type: "number" },
           valueText: { type: "string" },
-          min: { type: "number" },
-          max: { type: "number" },
+          compareValue: { type: "number", description: "grouped 模式的第二对比数值（如理论/去年/首发价）" },
+          compareText: { type: "string" },
+          low: { type: "number", description: "range 悬浮区间的下界" },
+          high: { type: "number", description: "range 悬浮区间的上界" },
+          min: { type: "number", description: "range 水位模式的坐标轴最小值" },
+          max: { type: "number", description: "range 水位模式的坐标轴最大值" },
           note: { type: "string" },
+          badge: { type: "string", description: "可选短标签徽章（如 推荐甜区 / 经典基准 / 最高）" },
+          highlight: { type: "boolean", description: "是否以高饱和焦点色突出本项（同级非焦点项自动使用所选语义色的柔和渐变）" },
           tone: {
             type: "string",
-            enum: ["neutral", "blue", "green", "amber", "red", "purple"],
+            enum: ["neutral", "blue", "green", "amber", "red", "purple", "teal"],
+            description: "语义配色（按需选用柔和同级色或焦点色，不限于灰蓝）",
           },
           anchors: {
             type: "array",
@@ -222,7 +251,7 @@ const RENDER_RANGE_BARS_SCHEMA = {
 };
 
 const server = new Server(
-  { name: "agy-inline-cards", version: "0.6.2" },
+  { name: "agy-inline-cards", version: "1.0.0" },
   { capabilities: { tools: {} } }
 );
 
@@ -243,7 +272,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: "render_range_bars",
       description:
-        "【按需备单维价格水位/横条对比图】仅在文字适合用多锚点价格区间水位（range）或单维水平柱状对比（compare）辅助理解时调用；不适合时按文字实际理解需要选纯文字、表格或其他原生能力，短问快答免调。",
+        "【按需备简约现代柱形/区间对比图】支持按内容自动选型（auto）或显式指定 horizontal 横柱、vertical 竖柱、range 悬浮区间/多锚点水位、grouped 双柱分组、diverging 双向偏差；支持按需配多套柔和语义色与参考基准线，短问快答免调。",
       inputSchema: RENDER_RANGE_BARS_SCHEMA,
     },
   ],
@@ -332,11 +361,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         content: [{ type: "text", text: "render_range_bars 需要至少 1 个 items 条目。" }],
       };
     }
+    const allowedModes = new Set(["auto", "range", "horizontal", "vertical", "grouped", "diverging", "compare"]);
+    const safeMode = allowedModes.has(args.mode) ? args.mode : "auto";
     const svg = renderRangeBarsSvg({
       title: args.title,
       subtitle: args.subtitle,
-      mode: args.mode === "compare" ? "compare" : "range",
+      mode: safeMode,
       unit: args.unit || "",
+      reference: args.reference || null,
+      seriesLabels: Array.isArray(args.seriesLabels) ? args.seriesLabels : null,
       items,
     });
     const saved = writeSvgAsset(mediaDir, "bars", svg);

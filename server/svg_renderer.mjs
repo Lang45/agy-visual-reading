@@ -49,6 +49,15 @@ const TONE_PALETTE = {
     tagBg: "#FEF2F2",
     tagText: "#991B1B",
   },
+  teal: {
+    laneBg: "#F0FDFA",
+    laneBorder: "#99F6E4",
+    pillBg: "#CCFBF1",
+    pillText: "#0F766E",
+    accent: "#0D9488",
+    tagBg: "#F0FDFA",
+    tagText: "#115E59",
+  },
   neutral: {
     laneBg: "#F8FAFC",
     laneBorder: "#E2E8F0",
@@ -57,6 +66,93 @@ const TONE_PALETTE = {
     accent: "#475569",
     tagBg: "#F1F5F9",
     tagText: "#334155",
+  },
+};
+
+const BAR_TONES = {
+  blue: {
+    softStart: "#BFDBFE",
+    softEnd: "#93C5FD",
+    focusStart: "#2563EB",
+    focusEnd: "#3B82F6",
+    text: "#1D4ED8",
+    softText: "#1E40AF",
+    badgeBg: "#EFF6FF",
+    badgeBorder: "#BFDBFE",
+    bandFill: "#DBEAFE",
+    accent: "#2563EB",
+  },
+  green: {
+    softStart: "#BBF7D0",
+    softEnd: "#86EFAC",
+    focusStart: "#16A34A",
+    focusEnd: "#22C55E",
+    text: "#15803D",
+    softText: "#166534",
+    badgeBg: "#F0FDF4",
+    badgeBorder: "#BBF7D0",
+    bandFill: "#DCFCE7",
+    accent: "#16A34A",
+  },
+  teal: {
+    softStart: "#99F6E4",
+    softEnd: "#5EEAD4",
+    focusStart: "#0D9488",
+    focusEnd: "#14B8A6",
+    text: "#0F766E",
+    softText: "#115E59",
+    badgeBg: "#F0FDFA",
+    badgeBorder: "#99F6E4",
+    bandFill: "#CCFBF1",
+    accent: "#0D9488",
+  },
+  amber: {
+    softStart: "#FDE68A",
+    softEnd: "#FCD34D",
+    focusStart: "#D97706",
+    focusEnd: "#F59E0B",
+    text: "#B45309",
+    softText: "#92400E",
+    badgeBg: "#FFFBEB",
+    badgeBorder: "#FDE68A",
+    bandFill: "#FEF3C7",
+    accent: "#D97706",
+  },
+  purple: {
+    softStart: "#DDD6FE",
+    softEnd: "#C4B5FD",
+    focusStart: "#7C3AED",
+    focusEnd: "#8B5CF6",
+    text: "#6D28D9",
+    softText: "#5B21B6",
+    badgeBg: "#F5F3FF",
+    badgeBorder: "#DDD6FE",
+    bandFill: "#EDE9FE",
+    accent: "#7C3AED",
+  },
+  red: {
+    softStart: "#FECACA",
+    softEnd: "#FCA5A5",
+    focusStart: "#DC2626",
+    focusEnd: "#EF4444",
+    text: "#B91C1C",
+    softText: "#991B1B",
+    badgeBg: "#FEF2F2",
+    badgeBorder: "#FECACA",
+    bandFill: "#FEE2E2",
+    accent: "#DC2626",
+  },
+  neutral: {
+    softStart: "#CBD5E1",
+    softEnd: "#94A3B8",
+    focusStart: "#334155",
+    focusEnd: "#475569",
+    text: "#334155",
+    softText: "#475569",
+    badgeBg: "#F1F5F9",
+    badgeBorder: "#CBD5E1",
+    bandFill: "#E2E8F0",
+    accent: "#475569",
   },
 };
 
@@ -613,28 +709,104 @@ export function renderArchitectureSvg({
 }
 
 // ============================================================================
-// Clean Multi-Anchor Price Waterline & Horizontal Bar Comparison SVG
-// Visible on-track anchor nodes, monotonic non-crossing pill callouts (zero
-// line-over-text obstruction), and crisp shared scale ruler.
+// Modern Minimalist Multi-Form Bar & Range Chart SVG Engine
+// Supports: horizontal (alias compare), vertical, range (floating capsule &
+// multi-anchor waterline), grouped, diverging, and bullet charts.
+// Curated semantic soft-peer & vivid-focus gradients; white-halo direct labels
+// prevent reference lines from ever cutting through digits.
 // ============================================================================
+const HALO_ATTR = `paint-order="stroke" stroke="#FFFFFF" stroke-width="5" stroke-linejoin="round"`;
+
 function formatNumberStr(n) {
   const num = Number(n);
   if (!Number.isFinite(num)) return String(n ?? "");
   if (Math.abs(num) >= 1000 && Number.isInteger(num)) {
     return num.toLocaleString("en-US");
   }
-  return String(num);
+  return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2)));
 }
 
 function formatAnchorValueText(label, rawVal, unit) {
   const numStr = formatNumberStr(rawVal);
   const plainStr = String(rawVal);
   const lbl = String(label || "").trim();
-  // Avoid duplicating number when caller already embedded it inside label
   if (lbl.includes(numStr) || (plainStr.length >= 3 && lbl.includes(plainStr))) {
     return { name: lbl, valStr: "" };
   }
   return { name: lbl, valStr: `${numStr}${unit}` };
+}
+
+function niceStep(range, targetTicks = 4) {
+  const rough = Math.max(range, 1e-6) / Math.max(targetTicks, 1);
+  const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+  const frac = rough / pow;
+  let nice = 1;
+  if (frac <= 1) nice = 1;
+  else if (frac <= 2) nice = 2;
+  else if (frac <= 2.5) nice = 2.5;
+  else if (frac <= 5) nice = 5;
+  else nice = 10;
+  return nice * pow;
+}
+
+function buildNiceTicks(minV, maxV, targetTicks = 4) {
+  const span = Math.max(maxV - minV, 1);
+  const step = niceStep(span, targetTicks);
+  const start = Math.floor(minV / step) * step;
+  const end = Math.ceil(maxV / step) * step;
+  const ticks = [];
+  for (let v = start; v <= end + step * 0.001; v += step) {
+    const clean = Math.abs(v) < 1e-9 ? 0 : Number(v.toFixed(6));
+    ticks.push(clean);
+    if (ticks.length > 10) break;
+  }
+  return { lo: ticks[0], hi: ticks[ticks.length - 1], ticks };
+}
+
+function barDefsXml() {
+  const defs = [];
+  for (const [key, t] of Object.entries(BAR_TONES)) {
+    defs.push(
+      `<linearGradient id="bh-s-${key}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="${t.softStart}"/><stop offset="100%" stop-color="${t.softEnd}"/></linearGradient>`,
+      `<linearGradient id="bh-f-${key}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="${t.focusStart}"/><stop offset="100%" stop-color="${t.focusEnd}"/></linearGradient>`,
+      `<linearGradient id="bv-s-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${t.softEnd}"/><stop offset="100%" stop-color="${t.softStart}"/></linearGradient>`,
+      `<linearGradient id="bv-f-${key}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${t.focusEnd}"/><stop offset="100%" stop-color="${t.focusStart}"/></linearGradient>`,
+      `<linearGradient id="bl-s-${key}" x1="1" y1="0" x2="0" y2="0"><stop offset="0%" stop-color="${t.softStart}"/><stop offset="100%" stop-color="${t.softEnd}"/></linearGradient>`,
+      `<linearGradient id="bl-f-${key}" x1="1" y1="0" x2="0" y2="0"><stop offset="0%" stop-color="${t.focusStart}"/><stop offset="100%" stop-color="${t.focusEnd}"/></linearGradient>`
+    );
+  }
+  return `<defs>${defs.join("")}</defs>`;
+}
+
+function resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal) {
+  const isHighlight = Boolean(it.highlight) || (!hasExplicitHighlight && !hasExplicitTone && Number(it.value) === peakVal);
+  let key = it.tone && BAR_TONES[it.tone] ? it.tone : null;
+  if (!key) {
+    key = isHighlight ? "blue" : "neutral";
+  }
+  return { key, isHighlight, pal: BAR_TONES[key] };
+}
+
+function hBarRightRounded(x0, y, w, h, r = 5.5) {
+  const ww = Math.max(w, r + 2);
+  const x1 = x0 + ww;
+  const rr = Math.min(r, h / 2, ww / 2);
+  return `M ${x0.toFixed(1)} ${y.toFixed(1)} L ${(x1 - rr).toFixed(1)} ${y.toFixed(1)} Q ${x1.toFixed(1)} ${y.toFixed(1)} ${x1.toFixed(1)} ${(y + rr).toFixed(1)} L ${x1.toFixed(1)} ${(y + h - rr).toFixed(1)} Q ${x1.toFixed(1)} ${(y + h).toFixed(1)} ${(x1 - rr).toFixed(1)} ${(y + h).toFixed(1)} L ${x0.toFixed(1)} ${(y + h).toFixed(1)} Z`;
+}
+
+function hBarLeftRounded(xStart, xZero, y, h, r = 5.5) {
+  const ww = Math.max(xZero - xStart, r + 2);
+  const x0 = xZero - ww;
+  const rr = Math.min(r, h / 2, ww / 2);
+  return `M ${xZero.toFixed(1)} ${y.toFixed(1)} L ${(x0 + rr).toFixed(1)} ${y.toFixed(1)} Q ${x0.toFixed(1)} ${y.toFixed(1)} ${x0.toFixed(1)} ${(y + rr).toFixed(1)} L ${x0.toFixed(1)} ${(y + h - rr).toFixed(1)} Q ${x0.toFixed(1)} ${(y + h).toFixed(1)} ${(x0 + rr).toFixed(1)} ${(y + h).toFixed(1)} L ${xZero.toFixed(1)} ${(y + h).toFixed(1)} Z`;
+}
+
+function vBarTopRounded(x0, yTop, w, yBottom, r = 6.5) {
+  const hh = Math.max(2, yBottom - yTop);
+  const yt = yBottom - hh;
+  const x1 = x0 + w;
+  const rr = Math.min(r, w / 2, hh);
+  return `M ${x0.toFixed(1)} ${yBottom.toFixed(1)} L ${x0.toFixed(1)} ${(yt + rr).toFixed(1)} Q ${x0.toFixed(1)} ${yt.toFixed(1)} ${(x0 + rr).toFixed(1)} ${yt.toFixed(1)} L ${(x1 - rr).toFixed(1)} ${yt.toFixed(1)} Q ${x1.toFixed(1)} ${yt.toFixed(1)} ${x1.toFixed(1)} ${(yt + rr).toFixed(1)} L ${x1.toFixed(1)} ${yBottom.toFixed(1)} Z`;
 }
 
 function packRow1D(pills, minX, maxX, gap) {
@@ -643,96 +815,630 @@ function packRow1D(pills, minX, maxX, gap) {
   for (const p of pills) {
     p.left = Math.max(minX, Math.min(maxX - p.w, p.ax - p.w / 2));
   }
-  // Pass 1: push left-to-right to clear overlaps
   for (let i = 1; i < n; i++) {
     const prevRight = pills[i - 1].left + pills[i - 1].w + gap;
-    if (pills[i].left < prevRight) {
-      pills[i].left = prevRight;
-    }
+    if (pills[i].left < prevRight) pills[i].left = prevRight;
   }
-  // Pass 2: clamp right boundary & pull right-to-left
   const overRight = pills[n - 1].left + pills[n - 1].w - maxX;
   if (overRight > 0) {
     pills[n - 1].left = Math.max(minX, maxX - pills[n - 1].w);
     for (let i = n - 2; i >= 0; i--) {
       const maxLeft = pills[i + 1].left - gap - pills[i].w;
-      if (pills[i].left > maxLeft) {
-        pills[i].left = maxLeft;
-      }
+      if (pills[i].left > maxLeft) pills[i].left = maxLeft;
     }
   }
-  // Pass 3: enforce left boundary safety
   if (pills[0].left < minX) {
     pills[0].left = minX;
     for (let i = 1; i < n; i++) {
       const prevRight = pills[i - 1].left + pills[i - 1].w + gap;
-      if (pills[i].left < prevRight) {
-        pills[i].left = prevRight;
-      }
+      if (pills[i].left < prevRight) pills[i].left = prevRight;
     }
   }
-  for (const p of pills) {
-    p.cx = p.left + p.w / 2;
-  }
+  for (const p of pills) p.cx = p.left + p.w / 2;
 }
 
-export function renderRangeBarsSvg({ title, subtitle, mode = "range", unit = "", items = [] }) {
-  const W = 760;
-  const padX = 28;
-  const innerW = W - padX * 2;
-  const cleanItems = (Array.isArray(items) ? items : []).filter((x) => x && x.label).slice(0, 10);
-
-  let cursorY = 24;
-  const svgParts = [];
+function renderChartHeader(svgParts, padX, W, title, subtitle, legendItems = []) {
+  let cursorY = 22;
+  const titleW = title ? measureTextPx(title, 17) : 0;
+  const legendW = legendItems.length
+    ? legendItems.reduce((acc, it) => acc + 20 + measureTextPx(it.label, 10.8) + 14, 0) - 14
+    : 0;
+  const legendInline = legendItems.length > 0 && titleW + legendW + 24 < W - padX * 2;
 
   if (title) {
     svgParts.push(
       `<text x="${padX}" y="${cursorY + 17}" font-size="17" font-weight="700" fill="#0F172A" font-family="${FONT_STACK}">${escXml(title)}</text>`
     );
+    if (legendInline) {
+      let lx = W - padX - legendW;
+      for (const lg of legendItems) {
+        svgParts.push(renderLegendSwatch(lx, cursorY + 7, lg));
+        lx += 20 + measureTextPx(lg.label, 10.8) + 14;
+      }
+    }
     cursorY += 24;
   }
   if (subtitle) {
-    svgParts.push(
-      `<text x="${padX}" y="${cursorY + 13}" font-size="12" font-weight="400" fill="#64748B" font-family="${FONT_STACK}">${escXml(subtitle)}</text>`
-    );
+    const subLines = wrapText(subtitle, W - padX * 2, 12, 2);
+    for (const ln of subLines) {
+      svgParts.push(
+        `<text x="${padX}" y="${cursorY + 13}" font-size="12" font-weight="400" fill="#64748B" font-family="${FONT_STACK}">${escXml(ln)}</text>`
+      );
+      cursorY += 17;
+    }
+    cursorY += 3;
+  }
+  if (legendItems.length > 0 && !legendInline) {
+    let lx = padX;
+    for (const lg of legendItems) {
+      svgParts.push(renderLegendSwatch(lx, cursorY + 4, lg));
+      lx += 20 + measureTextPx(lg.label, 10.8) + 16;
+    }
     cursorY += 20;
   }
-  if (title || subtitle) cursorY += 12;
+  if (title || subtitle || legendItems.length) cursorY += 10;
+  return cursorY;
+}
 
-  const rawMax = Math.max(
-    1,
-    ...cleanItems.map((it) => Number(it.max ?? it.value ?? 0))
+function renderLegendSwatch(x, y, lg) {
+  let mark = "";
+  if (lg.kind === "dot") {
+    mark = `<circle cx="${(x + 6).toFixed(1)}" cy="${(y + 5).toFixed(1)}" r="4" fill="#FFFFFF" stroke="${lg.color}" stroke-width="2" />`;
+  } else if (lg.kind === "tick") {
+    mark = `<line x1="${(x + 6).toFixed(1)}" y1="${(y - 1).toFixed(1)}" x2="${(x + 6).toFixed(1)}" y2="${(y + 11).toFixed(1)}" stroke="${lg.color}" stroke-width="2.4" stroke-linecap="round" />`;
+  } else {
+    mark = `<rect x="${x.toFixed(1)}" y="${(y + 1).toFixed(1)}" width="13" height="8" rx="3" fill="${lg.color}" />`;
+  }
+  return (
+    mark +
+    `<text x="${(x + 18).toFixed(1)}" y="${(y + 8.8).toFixed(1)}" font-size="10.8" font-weight="${lg.bold ? "600" : "500"}" fill="${lg.bold ? "#0F172A" : "#64748B"}" font-family="${FONT_STACK}">${escXml(lg.label)}</text>`
   );
-  const mag = Math.pow(10, Math.floor(Math.log10(rawMax)));
-  const niceMax = Math.ceil(rawMax / (mag / 2)) * (mag / 2);
-  const globalMax = mode === "compare" ? Math.max(rawMax, niceMax) : rawMax;
+}
 
-  // Detect whether all range rows share the same [lo, hi] axis (for shared bottom scale ruler)
-  const rowBounds = cleanItems.map((it) => {
+function wrapChartSvg(W, totalH, innerSvg) {
+  const h = Math.ceil(totalH);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}">` +
+    barDefsXml() +
+    `<rect x="0" y="0" width="${W}" height="${h}" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />` +
+    innerSvg +
+    `</svg>`
+  );
+}
+
+function resolveLeftLabelWidth(items, minW = 144, maxW = 228) {
+  let maxPx = 0;
+  for (const it of items) {
+    maxPx = Math.max(maxPx, measureTextPx(it.label, 13));
+    if (it.note) maxPx = Math.max(maxPx, measureTextPx(it.note, 10.5));
+  }
+  return Math.max(minW, Math.min(maxW, Math.ceil(maxPx + 14)));
+}
+
+function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference }) {
+  const svgParts = [];
+  const hasRef = reference && Number.isFinite(Number(reference.value));
+  let cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
+  if (hasRef) cursorY += 18;
+
+  const labelW = resolveLeftLabelWidth(items, 148, 224);
+  const plotX = padX + labelW + 14;
+  const maxValTextPx = Math.max(
+    46,
+    ...items.map((it) => {
+      const vt = it.valueText || `${formatNumberStr(it.value)}${unit}`;
+      const bw = it.badge ? measureTextPx(it.badge, 9.6) + 22 : 0;
+      return measureTextPx(vt, 12.5) + bw + 14;
+    })
+  );
+  const plotRightPad = Math.min(148, Math.ceil(maxValTextPx));
+  const plotW = Math.max(220, W - plotX - padX - plotRightPad + 18);
+
+  const vals = items.map((x) => Math.max(0, Number(x.value ?? 0)));
+  if (hasRef) vals.push(Math.max(0, Number(reference.value)));
+  const peakVal = Math.max(...items.map((x) => Number(x.value ?? 0)));
+  const scale = buildNiceTicks(0, Math.max(1, ...vals), 4);
+  const xOf = (v) => plotX + (Math.max(0, Math.min(scale.hi, v)) / Math.max(scale.hi, 1)) * plotW;
+
+  const hasExplicitTone = items.some((x) => Boolean(x.tone));
+  const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
+
+  const rowH = items.some((x) => x.note) ? 52 : 42;
+  const barH = 22;
+  const plotH = items.length * rowH;
+
+  // Vertical dotted gridlines strictly inside right plot area
+  for (const t of scale.ticks) {
+    const gx = xOf(t);
+    const isZero = t === 0;
+    svgParts.push(
+      `<line x1="${gx.toFixed(1)}" y1="${cursorY - 8}" x2="${gx.toFixed(1)}" y2="${cursorY + plotH - 6}" stroke="${isZero ? "#CBD5E1" : "#E2E8F0"}" stroke-width="${isZero ? 1.2 : 1}" ${isZero ? "" : 'stroke-dasharray="3 3"'} />` +
+        `<text x="${gx.toFixed(1)}" y="${cursorY + plotH + 14}" text-anchor="${isZero ? "start" : "middle"}" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(t)}${unit}`)}</text>`
+    );
+  }
+
+  // Reference vertical dashed line drawn BEHIND bars & haloed numbers
+  if (hasRef) {
+    const rv = Number(reference.value);
+    const rx = xOf(rv);
+    const rPal = BAR_TONES[reference.tone] || BAR_TONES.amber;
+    const rLbl = reference.label ? `${reference.label} ${formatNumberStr(rv)}${unit}` : `${formatNumberStr(rv)}${unit}`;
+    const rW = Math.ceil(measureTextPx(rLbl, 10)) + 16;
+    const pillX = Math.max(plotX, Math.min(W - padX - rW, rx - rW / 2));
+    svgParts.push(
+      `<line x1="${rx.toFixed(1)}" y1="${cursorY - 10}" x2="${rx.toFixed(1)}" y2="${cursorY + plotH - 6}" stroke="${rPal.accent}" stroke-width="1.3" stroke-dasharray="4 3" stroke-opacity="0.78" />` +
+        `<rect x="${pillX.toFixed(1)}" y="${cursorY - 28}" width="${rW}" height="18" rx="9" fill="${rPal.badgeBg}" stroke="${rPal.badgeBorder}" stroke-width="1" />` +
+        `<text x="${(pillX + rW / 2).toFixed(1)}" y="${cursorY - 15.5}" text-anchor="middle" font-size="10" font-weight="600" fill="${rPal.text}" font-family="${FONT_STACK}">${escXml(rLbl)}</text>`
+    );
+  }
+
+  items.forEach((it, idx) => {
+    const ry = cursorY + idx * rowH;
+    const by = ry + (rowH - barH) / 2 - 4;
+    const val = Math.max(0, Number(it.value ?? 0));
+    const bw = Math.max(6, xOf(val) - plotX);
+    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
+    const gradId = isHighlight ? `bh-f-${key}` : `bh-s-${key}`;
+
+    if (idx > 0) {
+      svgParts.push(`<line x1="${padX}" y1="${ry - 4}" x2="${W - padX}" y2="${ry - 4}" stroke="#F8FAFC" stroke-width="1" />`);
+    }
+
+    const titleLine = wrapText(it.label, labelW, 13, 1)[0] || it.label;
+    const noteLine = it.note ? wrapText(it.note, labelW, 10.5, 1)[0] : "";
+    const titleY = noteLine ? by + 10 : by + barH / 2 + 4.5;
+    svgParts.push(
+      `<text x="${padX}" y="${titleY.toFixed(1)}" font-size="13" font-weight="${isHighlight ? "700" : "600"}" fill="${isHighlight ? "#0F172A" : "#334155"}" font-family="${FONT_STACK}">${escXml(titleLine)}</text>`
+    );
+    if (noteLine) {
+      svgParts.push(
+        `<text x="${padX}" y="${(by + 25).toFixed(1)}" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(noteLine)}</text>`
+      );
+    }
+
+    svgParts.push(`<path d="${hBarRightRounded(plotX, by, bw, barH, 5.5)}" fill="url(#${gradId})" />`);
+
+    const valStr = it.valueText || `${formatNumberStr(val)}${unit}`;
+    const valX = plotX + bw + 9;
+    const valCol = isHighlight ? pal.text : it.tone ? pal.softText : "#334155";
+    svgParts.push(
+      `<text x="${valX.toFixed(1)}" y="${(by + barH / 2 + 4.5).toFixed(1)}" ${HALO_ATTR} font-size="12.5" font-weight="${isHighlight ? "700" : "600"}" fill="${valCol}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
+    );
+
+    if (it.badge) {
+      const bx = valX + measureTextPx(valStr, 12.5) + 8;
+      const bwTag = Math.ceil(measureTextPx(it.badge, 9.6)) + 14;
+      if (bx + bwTag <= W - padX + 4) {
+        svgParts.push(
+          `<rect x="${bx.toFixed(1)}" y="${(by + 3).toFixed(1)}" width="${bwTag}" height="16" rx="8" fill="${pal.badgeBg}" stroke="${pal.badgeBorder}" stroke-width="1" />` +
+            `<text x="${(bx + bwTag / 2).toFixed(1)}" y="${(by + 14.2).toFixed(1)}" text-anchor="middle" font-size="9.6" font-weight="700" fill="${pal.text}" font-family="${FONT_STACK}">${escXml(it.badge)}</text>`
+        );
+      }
+    }
+  });
+
+  return wrapChartSvg(W, cursorY + plotH + 34, svgParts.join(""));
+}
+
+function renderVerticalBars({ W, padX, title, subtitle, unit, items, reference }) {
+  const svgParts = [];
+  const hasRef = reference && Number.isFinite(Number(reference.value));
+  const cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
+
+  const vals = items.map((x) => Math.max(0, Number(x.value ?? 0)));
+  if (hasRef) vals.push(Math.max(0, Number(reference.value)));
+  const peakVal = Math.max(...items.map((x) => Number(x.value ?? 0)));
+  const scale = buildNiceTicks(0, Math.max(1, ...vals) * 1.08, 4);
+
+  const maxTickPx = Math.max(...scale.ticks.map((t) => measureTextPx(`${formatNumberStr(t)}${unit}`, 10.5)));
+  const plotLeft = padX + Math.ceil(maxTickPx) + 12;
+  const rLbl = hasRef
+    ? reference.label
+      ? `${reference.label} ${formatNumberStr(reference.value)}${unit}`
+      : `${formatNumberStr(reference.value)}${unit}`
+    : "";
+  const refMarginW = hasRef ? Math.min(132, Math.max(88, Math.ceil(measureTextPx(rLbl, 10)) + 24)) : 0;
+  const plotRight = W - padX - refMarginW;
+  const plotW = Math.max(240, plotRight - plotLeft);
+
+  const hasBadges = items.some((x) => Boolean(x.badge));
+  const plotTop = cursorY + (hasBadges ? 32 : 18);
+  const plotH = 196;
+  const plotBottom = plotTop + plotH;
+  const yOf = (v) => plotBottom - (Math.max(0, Math.min(scale.hi, v)) / Math.max(scale.hi, 1)) * plotH;
+
+  const hasExplicitTone = items.some((x) => Boolean(x.tone));
+  const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
+
+  // Horizontal dashed gridlines
+  for (const t of scale.ticks) {
+    const gy = yOf(t);
+    const isZero = t === 0;
+    svgParts.push(
+      `<line x1="${plotLeft}" y1="${gy.toFixed(1)}" x2="${plotRight}" y2="${gy.toFixed(1)}" stroke="${isZero ? "#CBD5E1" : "#E2E8F0"}" stroke-width="${isZero ? 1.2 : 1}" ${isZero ? "" : 'stroke-dasharray="3 3"'} />` +
+        `<text x="${plotLeft - 9}" y="${(gy + 3.8).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(t)}${unit}`)}</text>`
+    );
+  }
+
+  // Reference horizontal dashed line BEFORE columns & haloed numbers, pill strictly in right margin
+  if (hasRef) {
+    const sy = yOf(Number(reference.value));
+    const rPal = BAR_TONES[reference.tone] || BAR_TONES.green;
+    const pillW = Math.min(refMarginW - 8, Math.ceil(measureTextPx(rLbl, 10)) + 16);
+    const pillX = plotRight + 8;
+    svgParts.push(
+      `<line x1="${plotLeft}" y1="${sy.toFixed(1)}" x2="${plotRight + 4}" y2="${sy.toFixed(1)}" stroke="${rPal.accent}" stroke-width="1.3" stroke-dasharray="4 3" stroke-opacity="0.78" />` +
+        `<rect x="${pillX.toFixed(1)}" y="${(sy - 10).toFixed(1)}" width="${pillW}" height="20" rx="10" fill="${rPal.badgeBg}" stroke="${rPal.badgeBorder}" stroke-width="1" />` +
+        `<text x="${(pillX + pillW / 2).toFixed(1)}" y="${(sy + 3.5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="${rPal.text}" font-family="${FONT_STACK}">${escXml(rLbl)}</text>`
+    );
+  }
+
+  const slot = plotW / items.length;
+  const colW = Math.max(24, Math.min(58, Math.floor(slot * 0.5)));
+  const maxLabelW = Math.max(54, slot - 8);
+  let maxBottomExtra = 34;
+
+  items.forEach((it, idx) => {
+    const cx = plotLeft + slot * (idx + 0.5);
+    const val = Math.max(0, Number(it.value ?? 0));
+    const yTop = yOf(val);
+    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
+    const gradId = isHighlight ? `bv-f-${key}` : `bv-s-${key}`;
+
+    svgParts.push(`<path d="${vBarTopRounded(cx - colW / 2, yTop, colW, plotBottom, 6.5)}" fill="url(#${gradId})" />`);
+
+    const valStr = it.valueText || `${formatNumberStr(val)}${unit}`;
+    const valCol = isHighlight ? pal.text : it.tone ? pal.softText : "#334155";
+    svgParts.push(
+      `<text x="${cx.toFixed(1)}" y="${(yTop - 8).toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="12" font-weight="700" fill="${valCol}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
+    );
+
+    if (it.badge) {
+      const bwTag = Math.ceil(measureTextPx(it.badge, 9.5)) + 14;
+      svgParts.push(
+        `<rect x="${(cx - bwTag / 2).toFixed(1)}" y="${(yTop - 37).toFixed(1)}" width="${bwTag}" height="16" rx="8" fill="${pal.badgeBg}" stroke="${pal.badgeBorder}" stroke-width="1" />` +
+          `<text x="${cx.toFixed(1)}" y="${(yTop - 25.8).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${pal.text}" font-family="${FONT_STACK}">${escXml(it.badge)}</text>`
+      );
+    }
+
+    const lblLines = wrapText(it.label, maxLabelW, 11.5, 2);
+    lblLines.forEach((ln, li) => {
+      svgParts.push(
+        `<text x="${cx.toFixed(1)}" y="${plotBottom + 19 + li * 14}" text-anchor="middle" font-size="11.5" font-weight="${isHighlight ? "700" : "600"}" fill="${isHighlight ? "#0F172A" : "#334155"}" font-family="${FONT_STACK}">${escXml(ln)}</text>`
+      );
+    });
+    const afterLabelY = plotBottom + 19 + lblLines.length * 14;
+    if (it.note) {
+      const nLine = wrapText(it.note, maxLabelW, 10, 1)[0] || "";
+      svgParts.push(
+        `<text x="${cx.toFixed(1)}" y="${afterLabelY + 2}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(nLine)}</text>`
+      );
+      maxBottomExtra = Math.max(maxBottomExtra, afterLabelY - plotBottom + 16);
+    } else {
+      maxBottomExtra = Math.max(maxBottomExtra, afterLabelY - plotBottom + 4);
+    }
+  });
+
+  return wrapChartSvg(W, plotBottom + maxBottomExtra + 10, svgParts.join(""));
+}
+
+function renderGroupedBars({ W, padX, title, subtitle, unit, items, seriesLabels }) {
+  const svgParts = [];
+  const primaryLabel = (Array.isArray(seriesLabels) && seriesLabels[0]) || "实测 / 当前";
+  const secondaryLabel = (Array.isArray(seriesLabels) && seriesLabels[1]) || "基准 / 对比";
+
+  const firstToneKey = items.find((x) => x.tone && BAR_TONES[x.tone])?.tone || "blue";
+  const primaryPal = BAR_TONES[firstToneKey];
+  const legend = [
+    { label: secondaryLabel, color: "#CBD5E1", bold: false },
+    { label: primaryLabel, color: primaryPal.accent, bold: true },
+  ];
+  const cursorY = renderChartHeader(svgParts, padX, W, title, subtitle, legend);
+
+  const vals = [];
+  for (const it of items) {
+    vals.push(Math.max(0, Number(it.value ?? 0)));
+    if (it.compareValue != null) vals.push(Math.max(0, Number(it.compareValue)));
+  }
+  const scale = buildNiceTicks(0, Math.max(1, ...vals) * 1.1, 4);
+  const maxTickPx = Math.max(...scale.ticks.map((t) => measureTextPx(`${formatNumberStr(t)}${unit}`, 10.5)));
+  const plotLeft = padX + Math.ceil(maxTickPx) + 12;
+  const plotRight = W - padX;
+  const plotW = Math.max(240, plotRight - plotLeft);
+  const plotTop = cursorY + 18;
+  const plotH = 194;
+  const plotBottom = plotTop + plotH;
+  const yOf = (v) => plotBottom - (Math.max(0, Math.min(scale.hi, v)) / Math.max(scale.hi, 1)) * plotH;
+
+  for (const t of scale.ticks) {
+    const gy = yOf(t);
+    const isZero = t === 0;
+    svgParts.push(
+      `<line x1="${plotLeft}" y1="${gy.toFixed(1)}" x2="${plotRight}" y2="${gy.toFixed(1)}" stroke="${isZero ? "#CBD5E1" : "#E2E8F0"}" stroke-width="${isZero ? 1.2 : 1}" ${isZero ? "" : 'stroke-dasharray="3 3"'} />` +
+        `<text x="${plotLeft - 9}" y="${(gy + 3.8).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(t)}${unit}`)}</text>`
+    );
+  }
+
+  const slot = plotW / items.length;
+  const barW = Math.max(16, Math.min(30, Math.floor((slot - 18) / 2.3)));
+  const innerGap = 6;
+  const maxLabelW = Math.max(60, slot - 6);
+  let maxBottomExtra = 34;
+
+  items.forEach((it, idx) => {
+    const cx = plotLeft + slot * (idx + 0.5);
+    const val = Math.max(0, Number(it.value ?? 0));
+    const cmpVal = Math.max(0, Number(it.compareValue ?? 0));
+    const xSec = cx - barW - innerGap / 2;
+    const xPri = cx + innerGap / 2;
+    const ySec = yOf(cmpVal);
+    const yPri = yOf(val);
+    const itemToneKey = it.tone && BAR_TONES[it.tone] ? it.tone : firstToneKey;
+    const itemPal = BAR_TONES[itemToneKey];
+    const priGrad = it.highlight ? `bv-f-${itemToneKey}` : items.some((x) => x.highlight) ? `bv-s-${itemToneKey}` : `bv-f-${itemToneKey}`;
+
+    svgParts.push(`<path d="${vBarTopRounded(xSec, ySec, barW, plotBottom, 5)}" fill="url(#bv-s-neutral)" />`);
+    svgParts.push(`<path d="${vBarTopRounded(xPri, yPri, barW, plotBottom, 5)}" fill="url(#${priGrad})" />`);
+
+    const secStr = it.compareText || `${formatNumberStr(cmpVal)}${unit}`;
+    const priStr = it.valueText || `${formatNumberStr(val)}${unit}`;
+    svgParts.push(
+      `<text x="${(xSec + barW / 2).toFixed(1)}" y="${(ySec - 7).toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="10.5" font-weight="500" fill="#64748B" font-family="${FONT_STACK}">${escXml(secStr)}</text>` +
+        `<text x="${(xPri + barW / 2).toFixed(1)}" y="${(yPri - 7).toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="11" font-weight="700" fill="${itemPal.text}" font-family="${FONT_STACK}">${escXml(priStr)}</text>`
+    );
+
+    const lblLines = wrapText(it.label, maxLabelW, 11.5, 2);
+    lblLines.forEach((ln, li) => {
+      svgParts.push(
+        `<text x="${cx.toFixed(1)}" y="${plotBottom + 19 + li * 14}" text-anchor="middle" font-size="11.5" font-weight="${it.highlight ? "700" : "600"}" fill="${it.highlight ? "#0F172A" : "#334155"}" font-family="${FONT_STACK}">${escXml(ln)}</text>`
+      );
+    });
+    const afterY = plotBottom + 19 + lblLines.length * 14;
+    if (it.note) {
+      const nLine = wrapText(it.note, maxLabelW, 10, 1)[0] || "";
+      svgParts.push(
+        `<text x="${cx.toFixed(1)}" y="${afterY + 2}" text-anchor="middle" font-size="10" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(nLine)}</text>`
+      );
+      maxBottomExtra = Math.max(maxBottomExtra, afterY - plotBottom + 16);
+    } else {
+      maxBottomExtra = Math.max(maxBottomExtra, afterY - plotBottom + 4);
+    }
+  });
+
+  return wrapChartSvg(W, plotBottom + maxBottomExtra + 10, svgParts.join(""));
+}
+
+function renderDivergingBars({ W, padX, title, subtitle, unit, items, reference }) {
+  const svgParts = [];
+  let cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
+  cursorY += 18;
+
+  const labelW = resolveLeftLabelWidth(items, 148, 214);
+  const plotX = padX + labelW + 20;
+  const plotW = Math.max(260, W - plotX - padX - 48);
+
+  const vals = items.map((x) => Number(x.value ?? 0));
+  const minRaw = Math.min(0, ...vals);
+  const maxRaw = Math.max(0, ...vals);
+  const scale = buildNiceTicks(minRaw, maxRaw, 4);
+  const span = Math.max(scale.hi - scale.lo, 1);
+  const xOf = (v) => plotX + ((v - scale.lo) / span) * plotW;
+  const zeroX = xOf(0);
+
+  const rowH = items.some((x) => x.note) ? 50 : 42;
+  const barH = 22;
+  const plotH = items.length * rowH;
+
+  for (const t of scale.ticks) {
+    const gx = xOf(t);
+    const isZ = t === 0;
+    const lbl = t > 0 ? `+${formatNumberStr(t)}${unit}` : `${formatNumberStr(t)}${unit}`;
+    svgParts.push(
+      `<line x1="${gx.toFixed(1)}" y1="${cursorY - 10}" x2="${gx.toFixed(1)}" y2="${cursorY + plotH - 6}" stroke="${isZ ? "#64748B" : "#E2E8F0"}" stroke-width="${isZ ? 1.4 : 1}" ${isZ ? "" : 'stroke-dasharray="3 3"'} />` +
+        `<text x="${gx.toFixed(1)}" y="${cursorY + plotH + 14}" text-anchor="middle" font-size="10.5" font-weight="${isZ ? "700" : "400"}" fill="${isZ ? "#334155" : "#94A3B8"}" font-family="${FONT_STACK}">${escXml(lbl)}</text>`
+    );
+  }
+
+  const baseLbl = (reference && reference.label) || `基准 0${unit}`;
+  const baseW = Math.ceil(measureTextPx(baseLbl, 10)) + 16;
+  const basePillX = Math.max(plotX, Math.min(W - padX - baseW, zeroX - baseW / 2));
+  svgParts.push(
+    `<rect x="${basePillX.toFixed(1)}" y="${cursorY - 28}" width="${baseW}" height="18" rx="9" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1" />` +
+      `<text x="${(basePillX + baseW / 2).toFixed(1)}" y="${cursorY - 15.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#1D4ED8" font-family="${FONT_STACK}">${escXml(baseLbl)}</text>`
+  );
+
+  const maxAbs = Math.max(1, ...vals.map((v) => Math.abs(v)));
+  const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
+
+  items.forEach((it, idx) => {
+    const ry = cursorY + idx * rowH;
+    const by = ry + (rowH - barH) / 2 - 4;
+    const v = Number(it.value ?? 0);
+    if (idx > 0) {
+      svgParts.push(`<line x1="${padX}" y1="${ry - 4}" x2="${W - padX}" y2="${ry - 4}" stroke="#F8FAFC" stroke-width="1" />`);
+    }
+
+    const titleLine = wrapText(it.label, labelW, 13, 1)[0] || it.label;
+    const noteLine = it.note ? wrapText(it.note, labelW, 10.5, 1)[0] : "";
+    svgParts.push(
+      `<text x="${padX}" y="${(noteLine ? by + 10 : by + barH / 2 + 4.5).toFixed(1)}" font-size="13" font-weight="${it.highlight ? "700" : "600"}" fill="${it.highlight ? "#0F172A" : "#334155"}" font-family="${FONT_STACK}">${escXml(titleLine)}</text>`
+    );
+    if (noteLine) {
+      svgParts.push(
+        `<text x="${padX}" y="${(by + 25).toFixed(1)}" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(noteLine)}</text>`
+      );
+    }
+
+    const isPeak = Boolean(it.highlight) || (!hasExplicitHighlight && Math.abs(v) === maxAbs);
+    const valStr = it.valueText || `${v > 0 ? "+" : ""}${formatNumberStr(v)}${unit}`;
+
+    if (Math.abs(v) < 1e-9) {
+      const pal = BAR_TONES[it.tone] || BAR_TONES.blue;
+      svgParts.push(
+        `<circle cx="${zeroX.toFixed(1)}" cy="${(by + barH / 2).toFixed(1)}" r="5.5" fill="${pal.accent}" stroke="#FFFFFF" stroke-width="2" />` +
+          `<text x="${(zeroX + 11).toFixed(1)}" y="${(by + barH / 2 + 4.5).toFixed(1)}" ${HALO_ATTR} font-size="12" font-weight="700" fill="${pal.text}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
+      );
+    } else if (v < 0) {
+      const key = it.tone && BAR_TONES[it.tone] ? it.tone : "green";
+      const pal = BAR_TONES[key];
+      const xStart = xOf(v);
+      const gradId = isPeak ? `bl-f-${key}` : `bl-s-${key}`;
+      svgParts.push(`<path d="${hBarLeftRounded(xStart, zeroX, by, barH, 5.5)}" fill="url(#${gradId})" />`);
+      svgParts.push(
+        `<text x="${(xStart - 8).toFixed(1)}" y="${(by + barH / 2 + 4.5).toFixed(1)}" text-anchor="end" ${HALO_ATTR} font-size="12" font-weight="${isPeak ? "700" : "600"}" fill="${isPeak ? pal.text : pal.softText}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
+      );
+    } else {
+      const key = it.tone && BAR_TONES[it.tone] ? it.tone : isPeak ? "blue" : "neutral";
+      const pal = BAR_TONES[key];
+      const bw = xOf(v) - zeroX;
+      const gradId = isPeak ? `bh-f-${key}` : `bh-s-${key}`;
+      svgParts.push(`<path d="${hBarRightRounded(zeroX, by, bw, barH, 5.5)}" fill="url(#${gradId})" />`);
+      svgParts.push(
+        `<text x="${(zeroX + bw + 9).toFixed(1)}" y="${(by + barH / 2 + 4.5).toFixed(1)}" ${HALO_ATTR} font-size="12" font-weight="${isPeak ? "700" : "600"}" fill="${isPeak ? pal.text : pal.softText}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
+      );
+    }
+  });
+
+  return wrapChartSvg(W, cursorY + plotH + 34, svgParts.join(""));
+}
+
+function renderCompactFloatingRange({ W, padX, title, subtitle, unit, items }) {
+  const svgParts = [];
+  const firstToneKey = items.find((x) => x.tone && BAR_TONES[x.tone])?.tone || "blue";
+  const legend = [
+    { label: "合理区间带", color: BAR_TONES[firstToneKey].accent, bold: false },
+    { label: "参考/实测点", color: BAR_TONES[firstToneKey].accent, kind: "dot", bold: false },
+  ];
+  const cursorY = renderChartHeader(svgParts, padX, W, title, subtitle, legend);
+
+  const labelW = resolveLeftLabelWidth(items, 148, 218);
+  const plotX = padX + labelW + 46;
+  const plotW = Math.max(220, W - plotX - padX - 48);
+
+  const allVals = [];
+  for (const it of items) {
+    allVals.push(Number(it.low), Number(it.high), Number(it.value ?? it.low));
+  }
+  const minRaw = Math.min(...allVals);
+  const maxRaw = Math.max(...allVals);
+  const padSpan = Math.max((maxRaw - minRaw) * 0.08, 1);
+  const scale = buildNiceTicks(Math.max(0, minRaw - padSpan), maxRaw + padSpan, 4);
+  const span = Math.max(scale.hi - scale.lo, 1);
+  const xOf = (v) => plotX + ((v - scale.lo) / span) * plotW;
+
+  const hasExplicitTone = items.some((x) => Boolean(x.tone));
+  const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
+  const peakVal = Math.max(...items.map((x) => Number(x.value ?? 0)));
+
+  const rowH = 50;
+  const barH = 14;
+  const plotH = items.length * rowH;
+
+  for (const t of scale.ticks) {
+    const gx = xOf(t);
+    svgParts.push(
+      `<line x1="${gx.toFixed(1)}" y1="${cursorY - 8}" x2="${gx.toFixed(1)}" y2="${cursorY + plotH - 6}" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3 3" />` +
+        `<text x="${gx.toFixed(1)}" y="${cursorY + plotH + 14}" text-anchor="middle" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(t)}${unit}`)}</text>`
+    );
+  }
+  svgParts.push(`<line x1="${plotX}" y1="${cursorY + plotH - 6}" x2="${plotX + plotW}" y2="${cursorY + plotH - 6}" stroke="#E2E8F0" stroke-width="1" />`);
+
+  items.forEach((it, idx) => {
+    const ry = cursorY + idx * rowH;
+    const by = ry + (rowH - barH) / 2 - 4;
+    const midY = by + barH / 2;
+    const low = Number(it.low);
+    const high = Number(it.high);
+    const val = Number(it.value ?? (low + high) / 2);
+    const xL = xOf(low);
+    const xR = xOf(high);
+    const xA = xOf(val);
+    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
+    const gradId = isHighlight ? `bh-f-${key}` : `bh-s-${key}`;
+
+    if (idx > 0) {
+      svgParts.push(`<line x1="${padX}" y1="${ry - 4}" x2="${W - padX}" y2="${ry - 4}" stroke="#F8FAFC" stroke-width="1" />`);
+    }
+
+    const titleLine = wrapText(it.label, labelW, 13, 1)[0] || it.label;
+    const noteLine = it.note ? wrapText(it.note, labelW, 10.5, 1)[0] : "";
+    svgParts.push(
+      `<text x="${padX}" y="${(noteLine ? by + 6 : midY + 4.5).toFixed(1)}" font-size="13" font-weight="${isHighlight ? "700" : "600"}" fill="${isHighlight ? "#0F172A" : "#334155"}" font-family="${FONT_STACK}">${escXml(titleLine)}</text>`
+    );
+    if (noteLine) {
+      svgParts.push(
+        `<text x="${padX}" y="${(by + 20).toFixed(1)}" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(noteLine)}</text>`
+      );
+    }
+
+    svgParts.push(`<line x1="${plotX}" y1="${midY}" x2="${plotX + plotW}" y2="${midY}" stroke="#F1F5F9" stroke-width="3" stroke-linecap="round" />`);
+    svgParts.push(
+      `<rect x="${xL.toFixed(1)}" y="${by}" width="${Math.max(16, xR - xL).toFixed(1)}" height="${barH}" rx="${barH / 2}" fill="url(#${gradId})" />`
+    );
+
+    // Clean Apple-style single solid white pip (no concentric bullseye ring!)
+    const rimCol = isHighlight ? pal.accent : it.tone ? pal.softText : "#64748B";
+    svgParts.push(
+      `<circle cx="${xA.toFixed(1)}" cy="${midY}" r="3.6" fill="#FFFFFF" stroke="${rimCol}" stroke-opacity="0.45" stroke-width="1.2" />`
+    );
+
+    svgParts.push(
+      `<text x="${(xL - 8).toFixed(1)}" y="${(midY + 4).toFixed(1)}" text-anchor="end" ${HALO_ATTR} font-size="11" font-weight="500" fill="#64748B" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(low)}${unit}`)}</text>` +
+        `<text x="${(xR + 8).toFixed(1)}" y="${(midY + 4).toFixed(1)}" text-anchor="start" ${HALO_ATTR} font-size="11" font-weight="${isHighlight ? "700" : "600"}" fill="${isHighlight ? pal.text : "#334155"}" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(high)}${unit}`)}</text>`
+    );
+  });
+
+  return wrapChartSvg(W, cursorY + plotH + 34, svgParts.join(""));
+}
+
+function renderWaterlineRange({ W, padX, title, subtitle, unit, items }) {
+  const innerW = W - padX * 2;
+  const svgParts = [];
+  let cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
+
+  const rowBounds = items.map((it) => {
     const val = Number(it.value ?? 0);
     const anchors = Array.isArray(it.anchors) ? it.anchors : [];
     const allVals = [val, ...anchors.map((a) => Number(a.value ?? 0))];
     if (it.min != null) allVals.push(Number(it.min));
     if (it.max != null) allVals.push(Number(it.max));
+    if (it.low != null) allVals.push(Number(it.low));
+    if (it.high != null) allVals.push(Number(it.high));
     return { lo: Math.min(...allVals), hi: Math.max(...allVals) };
   });
+
   const sharedRangeScale =
-    mode === "range" &&
     rowBounds.length >= 2 &&
     rowBounds.every((b) => b.lo === rowBounds[0].lo && b.hi === rowBounds[0].hi) &&
     rowBounds[0].hi > rowBounds[0].lo;
 
-  for (let i = 0; i < cleanItems.length; i++) {
-    const it = cleanItems[i];
-    const pal = pickTone(it.tone, i);
+  const hasExplicitTone = items.some((x) => Boolean(x.tone));
+  const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
+  const peakVal = Math.max(...items.map((x) => Number(x.value ?? 0)));
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
+    const useFocusGrad = isHighlight || Boolean(it.tone);
+    const gradId = useFocusGrad ? (isHighlight ? `bh-f-${key}` : `bh-s-${key}`) : `bh-s-neutral`;
     const val = Number(it.value ?? 0);
     const valLabel = it.valueText || `${formatNumberStr(val)}${unit}`;
 
     svgParts.push(
       `<text x="${padX}" y="${cursorY + 14}" font-size="13.5" font-weight="700" fill="#0F172A" font-family="${FONT_STACK}">${escXml(it.label)}</text>`
     );
+    if (it.badge) {
+      const bx = padX + measureTextPx(it.label, 13.5) + 10;
+      const bwTag = Math.ceil(measureTextPx(it.badge, 10)) + 14;
+      if (bx + bwTag < W - padX - measureTextPx(valLabel, 13.5) - 16) {
+        svgParts.push(
+          `<rect x="${bx.toFixed(1)}" y="${cursorY + 1}" width="${bwTag}" height="18" rx="9" fill="${pal.badgeBg}" stroke="${pal.badgeBorder}" stroke-width="1" />` +
+            `<text x="${(bx + bwTag / 2).toFixed(1)}" y="${cursorY + 13.5}" text-anchor="middle" font-size="10" font-weight="700" fill="${pal.text}" font-family="${FONT_STACK}">${escXml(it.badge)}</text>`
+        );
+      }
+    }
     svgParts.push(
-      `<text x="${W - padX}" y="${cursorY + 14}" text-anchor="end" font-size="13.5" font-weight="700" fill="${pal.accent}" font-family="${FONT_STACK}">${escXml(valLabel)}</text>`
+      `<text x="${W - padX}" y="${cursorY + 14}" text-anchor="end" font-size="13.5" font-weight="700" fill="${isHighlight || it.tone ? pal.text : "#334155"}" font-family="${FONT_STACK}">${escXml(valLabel)}</text>`
     );
     if (it.note) {
       const noteLines = wrapText(it.note, innerW, 11.5, 2);
@@ -746,166 +1452,147 @@ export function renderRangeBarsSvg({ title, subtitle, mode = "range", unit = "",
     }
 
     const barY = cursorY + 22;
+    const barH = 11;
+    const barMidY = barY + barH / 2;
+    const anchors = Array.isArray(it.anchors) ? it.anchors : [];
+    const { lo, hi } = rowBounds[i];
+    const span = Math.max(hi - lo, 1);
+    const trackPad = 10;
+    const xOf = (v) =>
+      padX + trackPad + Math.max(0, Math.min(1, (v - lo) / span)) * (innerW - trackPad * 2);
 
-    if (mode === "range") {
-      const barH = 10;
-      const barMidY = barY + barH / 2;
-      const anchors = Array.isArray(it.anchors) ? it.anchors : [];
-      const { lo, hi } = rowBounds[i];
-      const span = Math.max(hi - lo, 1);
-      const trackPad = 10;
-      const xOf = (v) =>
-        padX + trackPad + Math.max(0, Math.min(1, (v - lo) / span)) * (innerW - trackPad * 2);
-
-      // Base track + crisp subtle quarter ticks strictly inside the track
+    // Subtle Apple Weather style slot track + crisp internal quarter ticks
+    svgParts.push(
+      `<rect x="${padX}" y="${barY}" width="${innerW}" height="${barH}" rx="5.5" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="0.8" />`
+    );
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const tx = padX + trackPad + (innerW - trackPad * 2) * frac;
       svgParts.push(
-        `<rect x="${padX}" y="${barY}" width="${innerW}" height="${barH}" rx="5" fill="#E2E8F0" />`
+        `<line x1="${tx.toFixed(1)}" y1="${barY + 2}" x2="${tx.toFixed(1)}" y2="${barY + barH - 2}" stroke="#CBD5E1" stroke-width="1" />`
       );
-      for (const frac of [0.25, 0.5, 0.75]) {
-        const tx = padX + trackPad + (innerW - trackPad * 2) * frac;
-        svgParts.push(
-          `<line x1="${tx.toFixed(1)}" y1="${barY + 2}" x2="${tx.toFixed(1)}" y2="${barY + barH - 2}" stroke="#CBD5E1" stroke-width="1" />`
-        );
-      }
-
-      const curX = xOf(val);
-      // Filled waterline up to focal value
-      svgParts.push(
-        `<rect x="${padX}" y="${barY}" width="${Math.max(12, curX - padX).toFixed(1)}" height="${barH}" rx="5" fill="${pal.accent}" opacity="0.86" />`
-      );
-
-      // Prepare sorted anchors + check if focal value already coincides with an anchor
-      const sortedAnchors = anchors
-        .slice(0, 6)
-        .map((anc) => {
-          const v = Number(anc.value ?? 0);
-          const ax = xOf(v);
-          const { name, valStr } = formatAnchorValueText(anc.label, anc.value, unit);
-          const fullText = valStr ? `${name} ${valStr}` : name;
-          const w = Math.ceil(measureTextPx(fullText, 10.6)) + 16;
-          return { anc, v, ax, name, valStr, fullText, w, left: 0, cx: ax, row: 0 };
-        })
-        .sort((a, b) => a.ax - b.ax);
-
-      const hasAnchorNearVal = sortedAnchors.some((a) => Math.abs(a.ax - curX) <= 8);
-
-      // Draw subtle focal ring at `value` ONLY if not colliding with an explicit anchor node
-      if (!hasAnchorNearVal) {
-        svgParts.push(
-          `<circle cx="${curX.toFixed(1)}" cy="${barMidY}" r="5" fill="${pal.accent}" stroke="#FFFFFF" stroke-width="2" />` +
-            `<circle cx="${curX.toFixed(1)}" cy="${barMidY}" r="1.8" fill="#FFFFFF" />`
-        );
-      }
-
-      if (sortedAnchors.length > 0) {
-        const pillH = 22;
-        const gap = 10;
-        const totalSingleRowW =
-          sortedAnchors.reduce((acc, a) => acc + a.w, 0) + gap * Math.max(0, sortedAnchors.length - 1);
-
-        let rowsCount = 1;
-        if (totalSingleRowW <= innerW) {
-          // Optimal: single horizontal non-overlapping row -> monotonic S-curves NEVER cross each other or any text!
-          packRow1D(sortedAnchors, padX, W - padX, gap);
-          for (const a of sortedAnchors) a.row = 0;
-        } else {
-          // Dense 5-6 long labels fallback: split alternating into 2 packed rows, leaders drawn strictly behind opaque pills
-          const row0 = [];
-          const row1 = [];
-          sortedAnchors.forEach((a, idx) => {
-            if (idx % 2 === 0) {
-              a.row = 0;
-              row0.push(a);
-            } else {
-              a.row = 1;
-              row1.push(a);
-            }
-          });
-          packRow1D(row0, padX, W - padX, 8);
-          packRow1D(row1, padX, W - padX, 8);
-          rowsCount = row1.length > 0 ? 2 : 1;
-        }
-
-        const pillY0 = barY + barH + 20;
-        const pillY1 = pillY0 + pillH + 8;
-
-        // 1) Draw ALL smooth leader connectors FIRST (strictly behind pills -> zero line-over-text!)
-        const leaderSvg = [];
-        for (const a of sortedAnchors) {
-          const targetY = a.row === 0 ? pillY0 : pillY1;
-          const startY = barMidY + 5;
-          const isInsideFill = a.ax <= curX + 2;
-          const strokeCol = isInsideFill ? pal.accent : "#94A3B8";
-          const dx = Math.abs(a.cx - a.ax);
-          if (dx <= 2.5) {
-            leaderSvg.push(
-              `<line x1="${a.ax.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${a.ax.toFixed(1)}" y2="${targetY.toFixed(1)}" stroke="${strokeCol}" stroke-opacity="0.65" stroke-width="1.25" />`
-            );
-          } else {
-            const yMid = a.row === 0 ? barY + barH + 11 : barY + barH + 14;
-            leaderSvg.push(
-              `<path d="M ${a.ax.toFixed(1)} ${startY.toFixed(1)} C ${a.ax.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${targetY.toFixed(1)}" fill="none" stroke="${strokeCol}" stroke-opacity="0.65" stroke-width="1.25" />`
-            );
-          }
-        }
-        svgParts.push(leaderSvg.join(""));
-
-        // 2) Draw ALL crisp visible anchor node markers RIGHT ON THE TRACK BAR
-        for (const a of sortedAnchors) {
-          const isInsideFill = a.ax <= curX + 2;
-          const isFocal = Math.abs(a.ax - curX) <= 8;
-          const nodeStroke = isInsideFill ? pal.accent : "#475569";
-          const rOuter = isFocal ? 5.2 : 4.0;
-          const rInner = isFocal ? 1.9 : 1.4;
-          svgParts.push(
-            `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="${rOuter}" fill="#FFFFFF" stroke="${nodeStroke}" stroke-width="2" />` +
-              `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="${rInner}" fill="${nodeStroke}" />`
-          );
-        }
-
-        // 3) Draw ALL opaque rounded pill labels ON TOP
-        for (const a of sortedAnchors) {
-          const py = a.row === 0 ? pillY0 : pillY1;
-          const isInsideFill = a.ax <= curX + 2;
-          const pillBorder = isInsideFill ? pal.laneBorder : "#CBD5E1";
-          const pillFill = isInsideFill ? "#FFFFFF" : "#F8FAFC";
-          const valColor = isInsideFill ? pal.accent : "#0F172A";
-          const textX = a.left + a.w / 2;
-          const textY = py + 14.5;
-          const tspanContent = a.valStr
-            ? `<tspan fill="#334155" font-weight="500">${escXml(a.name)}</tspan><tspan fill="${valColor}" font-weight="700"> ${escXml(a.valStr)}</tspan>`
-            : `<tspan fill="#334155" font-weight="600">${escXml(a.name)}</tspan>`;
-          svgParts.push(
-            `<rect x="${a.left.toFixed(1)}" y="${py.toFixed(1)}" width="${a.w}" height="${pillH}" rx="6" fill="${pillFill}" stroke="${pillBorder}" stroke-width="1" />` +
-              `<text x="${textX.toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" font-size="10.6" font-family="${FONT_STACK}">${tspanContent}</text>`
-          );
-        }
-
-        cursorY = (rowsCount > 1 ? pillY1 : pillY0) + pillH + 16;
-      } else {
-        cursorY = barY + barH + 22;
-      }
-    } else {
-      const barH = 16;
-      const pct = Math.max(0.02, Math.min(1, val / globalMax));
-      const barW = Math.max(10, innerW * pct);
-      svgParts.push(
-        `<rect x="${padX}" y="${barY}" width="${innerW}" height="${barH}" rx="8" fill="#F1F5F9" />`
-      );
-      // Subtle 25/50/75% ticks strictly INSIDE the bar track (never crossing text above!)
-      for (const frac of [0.25, 0.5, 0.75]) {
-        const tx = padX + innerW * frac;
-        svgParts.push(
-          `<line x1="${tx.toFixed(1)}" y1="${barY + 2}" x2="${tx.toFixed(1)}" y2="${barY + barH - 2}" stroke="#E2E8F0" stroke-width="1" />`
-        );
-      }
-      svgParts.push(
-        `<rect x="${padX}" y="${barY}" width="${barW.toFixed(1)}" height="${barH}" rx="8" fill="${pal.accent}" opacity="0.88" />`
-      );
-      cursorY = barY + barH + 20;
     }
 
-    if (i < cleanItems.length - 1) {
+    const curX = xOf(val);
+    const hasFloatingBand = it.low != null && it.high != null && Number(it.high) > Number(it.low);
+    let bandLeftX = padX;
+    let bandRightX = curX;
+    if (hasFloatingBand) {
+      bandLeftX = xOf(Number(it.low));
+      bandRightX = xOf(Number(it.high));
+      svgParts.push(
+        `<rect x="${bandLeftX.toFixed(1)}" y="${barY}" width="${Math.max(16, bandRightX - bandLeftX).toFixed(1)}" height="${barH}" rx="5.5" fill="url(#${gradId})" />`
+      );
+    } else {
+      svgParts.push(
+        `<rect x="${padX}" y="${barY}" width="${Math.max(12, curX - padX).toFixed(1)}" height="${barH}" rx="5.5" fill="url(#${gradId})" />`
+      );
+    }
+
+    const sortedAnchors = anchors
+      .slice(0, 6)
+      .map((anc) => {
+        const v = Number(anc.value ?? 0);
+        const ax = xOf(v);
+        const { name, valStr } = formatAnchorValueText(anc.label, anc.value, unit);
+        const fullText = valStr ? `${name} ${valStr}` : name;
+        const w = Math.ceil(measureTextPx(fullText, 10.6)) + 16;
+        return { anc, v, ax, name, valStr, fullText, w, left: 0, cx: ax, row: 0 };
+      })
+      .sort((a, b) => a.ax - b.ax);
+
+    const hasAnchorNearVal = sortedAnchors.some((a) => Math.abs(a.ax - curX) <= 10);
+    if (!hasAnchorNearVal && !hasFloatingBand) {
+      svgParts.push(
+        `<circle cx="${curX.toFixed(1)}" cy="${barMidY}" r="4.2" fill="${pal.accent}" stroke="#FFFFFF" stroke-width="2" />`
+      );
+    }
+
+    if (sortedAnchors.length > 0) {
+      const pillH = 22;
+      const gap = 10;
+      const totalSingleRowW =
+        sortedAnchors.reduce((acc, a) => acc + a.w, 0) + gap * Math.max(0, sortedAnchors.length - 1);
+
+      let rowsCount = 1;
+      if (totalSingleRowW <= innerW) {
+        packRow1D(sortedAnchors, padX, W - padX, gap);
+        for (const a of sortedAnchors) a.row = 0;
+      } else {
+        const row0 = [];
+        const row1 = [];
+        sortedAnchors.forEach((a, idx) => {
+          if (idx % 2 === 0) {
+            a.row = 0;
+            row0.push(a);
+          } else {
+            a.row = 1;
+            row1.push(a);
+          }
+        });
+        packRow1D(row0, padX, W - padX, 8);
+        packRow1D(row1, padX, W - padX, 8);
+        rowsCount = row1.length > 0 ? 2 : 1;
+      }
+
+      const pillY0 = barY + barH + 20;
+      const pillY1 = pillY0 + pillH + 8;
+
+      // 1) Smooth monotonic leaders FIRST (strictly behind pills)
+      const leaderSvg = [];
+      for (const a of sortedAnchors) {
+        const targetY = a.row === 0 ? pillY0 : pillY1;
+        const startY = barMidY + 5;
+        const inBand = a.ax >= bandLeftX - 2 && a.ax <= bandRightX + 2;
+        const strokeCol = inBand ? pal.accent : "#94A3B8";
+        if (Math.abs(a.cx - a.ax) <= 2.5) {
+          leaderSvg.push(
+            `<line x1="${a.ax.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${a.ax.toFixed(1)}" y2="${targetY.toFixed(1)}" stroke="${strokeCol}" stroke-opacity="0.62" stroke-width="1.25" />`
+          );
+        } else {
+          const yMid = a.row === 0 ? barY + barH + 11 : barY + barH + 14;
+          leaderSvg.push(
+            `<path d="M ${a.ax.toFixed(1)} ${startY.toFixed(1)} C ${a.ax.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${targetY.toFixed(1)}" fill="none" stroke="${strokeCol}" stroke-opacity="0.62" stroke-width="1.25" />`
+          );
+        }
+      }
+      svgParts.push(leaderSvg.join(""));
+
+      // 2) Clean single-dot on-track anchor markers (zero bullseye rings!)
+      for (const a of sortedAnchors) {
+        const inBand = a.ax >= bandLeftX - 2 && a.ax <= bandRightX + 2;
+        if (inBand) {
+          svgParts.push(
+            `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="3.5" fill="#FFFFFF" stroke="${pal.accent}" stroke-opacity="0.45" stroke-width="1.2" />`
+          );
+        } else {
+          svgParts.push(
+            `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="4.2" fill="#475569" stroke="#FFFFFF" stroke-width="2" />`
+          );
+        }
+      }
+
+      // 3) Opaque pill callouts ON TOP
+      for (const a of sortedAnchors) {
+        const py = a.row === 0 ? pillY0 : pillY1;
+        const inBand = a.ax >= bandLeftX - 2 && a.ax <= bandRightX + 2;
+        const pillBorder = inBand ? pal.badgeBorder : "#CBD5E1";
+        const pillFill = inBand ? "#FFFFFF" : "#F8FAFC";
+        const valColor = inBand ? pal.text : "#0F172A";
+        const tspanContent = a.valStr
+          ? `<tspan fill="#334155" font-weight="500">${escXml(a.name)}</tspan><tspan fill="${valColor}" font-weight="700"> ${escXml(a.valStr)}</tspan>`
+          : `<tspan fill="#334155" font-weight="600">${escXml(a.name)}</tspan>`;
+        svgParts.push(
+          `<rect x="${a.left.toFixed(1)}" y="${py.toFixed(1)}" width="${a.w}" height="${pillH}" rx="6" fill="${pillFill}" stroke="${pillBorder}" stroke-width="1" />` +
+            `<text x="${(a.left + a.w / 2).toFixed(1)}" y="${(py + 14.5).toFixed(1)}" text-anchor="middle" font-size="10.6" font-family="${FONT_STACK}">${tspanContent}</text>`
+        );
+      }
+
+      cursorY = (rowsCount > 1 ? pillY1 : pillY0) + pillH + 16;
+    } else {
+      cursorY = barY + barH + 22;
+    }
+
+    if (i < items.length - 1) {
       svgParts.push(
         `<line x1="${padX}" y1="${cursorY - 5}" x2="${W - padX}" y2="${cursorY - 5}" stroke="#F1F5F9" stroke-width="1" />`
       );
@@ -913,12 +1600,11 @@ export function renderRangeBarsSvg({ title, subtitle, mode = "range", unit = "",
     }
   }
 
-  // Shared bottom numeric scale ruler (for compare mode AND shared-scale range mode)
-  if ((mode === "compare" || sharedRangeScale) && cleanItems.length > 0) {
+  if (sharedRangeScale && items.length > 0) {
     const scaleY = cursorY + 4;
-    const axisLo = mode === "compare" ? 0 : rowBounds[0].lo;
-    const axisHi = mode === "compare" ? globalMax : rowBounds[0].hi;
-    const trackPad = mode === "compare" ? 0 : 10;
+    const axisLo = rowBounds[0].lo;
+    const axisHi = rowBounds[0].hi;
+    const trackPad = 10;
     svgParts.push(
       `<line x1="${padX}" y1="${scaleY - 4}" x2="${W - padX}" y2="${scaleY - 4}" stroke="#E2E8F0" stroke-width="1" />`
     );
@@ -935,13 +1621,69 @@ export function renderRangeBarsSvg({ title, subtitle, mode = "range", unit = "",
     cursorY = scaleY + 20;
   }
 
-  const totalH = Math.ceil(cursorY + 14);
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalH}" viewBox="0 0 ${W} ${totalH}">` +
-    `<rect x="0" y="0" width="${W}" height="${totalH}" fill="#FFFFFF" />` +
-    svgParts.join("") +
-    `</svg>`
+  return wrapChartSvg(W, cursorY + 14, svgParts.join(""));
+}
+
+function detectAutoBarMode(items) {
+  const hasNeg = items.some((it) => Number(it.value ?? 0) < 0);
+  if (hasNeg) return "diverging";
+  const hasCompare = items.some((it) => it.compareValue != null);
+  if (hasCompare) return "grouped";
+  const hasRange = items.some(
+    (it) =>
+      (Array.isArray(it.anchors) && it.anchors.length > 0) ||
+      (it.low != null && it.high != null) ||
+      (it.min != null && it.max != null && it.max > it.min)
   );
+  if (hasRange) return "range";
+  const maxLblPx = Math.max(...items.map((it) => measureTextPx(it.label, 12)));
+  const hasLongNotes = items.some((it) => it.note && measureTextPx(it.note, 10.5) > 96);
+  if (items.length >= 2 && items.length <= 6 && maxLblPx <= 112 && !hasLongNotes) {
+    return "vertical";
+  }
+  return "horizontal";
+}
+
+export function renderRangeBarsSvg({
+  title,
+  subtitle,
+  mode = "auto",
+  unit = "",
+  items = [],
+  reference = null,
+  seriesLabels = null,
+}) {
+  const W = 760;
+  const padX = 28;
+  const cleanItems = (Array.isArray(items) ? items : []).filter((x) => x && x.label).slice(0, 10);
+  if (cleanItems.length === 0) {
+    return wrapChartSvg(W, 80, `<text x="${padX}" y="45" font-size="13" fill="#64748B" font-family="${FONT_STACK}">No data items</text>`);
+  }
+
+  let m = String(mode || "auto").toLowerCase();
+  if (m === "auto" || m === "bullet") {
+    m = detectAutoBarMode(cleanItems);
+  }
+  if (m === "compare" || m === "horizontal") {
+    return renderHorizontalBars({ W, padX, title, subtitle, unit, items: cleanItems, reference });
+  }
+  if (m === "vertical") {
+    return renderVerticalBars({ W, padX, title, subtitle, unit, items: cleanItems, reference });
+  }
+  if (m === "grouped") {
+    return renderGroupedBars({ W, padX, title, subtitle, unit, items: cleanItems, seriesLabels });
+  }
+  if (m === "diverging") {
+    return renderDivergingBars({ W, padX, title, subtitle, unit, items: cleanItems, reference });
+  }
+
+  // mode === "range": auto-select compact floating capsule when low/high given without anchors
+  const useCompactFloating =
+    cleanItems.every((it) => it.low != null && it.high != null && (!Array.isArray(it.anchors) || it.anchors.length === 0));
+  if (useCompactFloating) {
+    return renderCompactFloatingRange({ W, padX, title, subtitle, unit, items: cleanItems });
+  }
+  return renderWaterlineRange({ W, padX, title, subtitle, unit, items: cleanItems });
 }
 
 export function writeSvgAsset(mediaDir, prefix, svgText) {

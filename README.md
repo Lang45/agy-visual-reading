@@ -70,7 +70,7 @@ Both diagrams below are rendered directly by this repository's [`server/svg_rend
 | Fast lookup, exact timing/dosage, code/CLI fix | **None (Direct Prose)** | Instant plain text — zero tool calls |
 | Seeing real people, hardware, landmarks, or film stills | `prepare_photos` (MCP) | Block-safe `<p><img width="..." /></p>` rounded Retina WebP (`portrait` ~208px H · `object` ~360px W · `scene` ~610–720px W) |
 | Untangling system tiers, org reporting, or upstream/downstream flow | `render_architecture` (MCP) | Native full-width vector SVG (2–7 natural tiers, 1–4 cards/tier, optional right-side `sideRail`, zero PCB wire spaghetti) |
-| Comparing single-dimension price tiers or scalar gaps | `render_range_bars` (MCP) | Native vector SVG (`range` on-track nodes + monotonic pill callouts + scale ruler, or `compare` horizontal bars; up to 10 items) |
+| Comparing scalar metrics, price tiers, before/after pairs, or +/- deltas | `render_range_bars` (MCP) | Native minimalist SVG (`auto` selects `horizontal`, `vertical`, `range` floating capsule / multi-anchor waterline, `grouped`, or `diverging`; semantic soft-peer & focal gradients; up to 10 items) |
 | Multi-series trends, custom charts, or interactive parameter sliders | Native `generative_ui` | Inline `<agent-embed>` lightweight widget (`<= 450px`) or standalone interactive HTML app |
 | Optical cutaways, molecular mechanisms, or unphotographable concepts | Native `image-generator` | Custom generated technical / conceptual illustrations embedded inline |
 
@@ -133,7 +133,7 @@ Refresh or reload your Antigravity MCP configuration. The plugin registers under
 | :--- | :--- | :--- |
 | `prepare_photos` | Concurrent real-photo fetching, YuNet validation, and type-adaptive rounded WebP rendering (1–18 items) | `items: [{ id, query, kind?: "portrait" \| "object" \| "scene", alt?, imageUrl? }]` |
 | `render_architecture` | Clean layered architecture SVG with optional right-side cross-cutting governance pillar | `title?, subtitle?, stages[2..7], links?, sideRail?` |
-| `render_range_bars` | Multi-anchor price/interval waterline (`range`) or horizontal bar chart (`compare`) up to 10 items | `title?, subtitle?, mode?: "range" \| "compare", unit?, items[1..10]` |
+| `render_range_bars` | Minimalist modern bar & range SVG with automatic content-driven form selection (`horizontal`, `vertical`, `range`, `grouped`, `diverging`) and semantic soft/focus palettes | `title?, subtitle?, mode?: "auto" \| "horizontal" \| "vertical" \| "range" \| "grouped" \| "diverging", unit?, reference?, seriesLabels?, items[1..10]` |
 
 <details>
 <summary><strong>Example: <code>render_range_bars</code> JSON Payload</strong></summary>
