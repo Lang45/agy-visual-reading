@@ -71,72 +71,72 @@ const TONE_PALETTE = {
 
 const BAR_TONES = {
   blue: {
-    softStart: "#BFDBFE",
-    softEnd: "#93C5FD",
+    softStart: "#D4DCE7",
+    softEnd: "#BCC8D8",
     focusStart: "#2563EB",
     focusEnd: "#3B82F6",
     text: "#1D4ED8",
-    softText: "#1E40AF",
+    softText: "#475569",
     badgeBg: "#EFF6FF",
     badgeBorder: "#BFDBFE",
     bandFill: "#DBEAFE",
     accent: "#2563EB",
   },
   green: {
-    softStart: "#BBF7D0",
-    softEnd: "#86EFAC",
+    softStart: "#D3E3DA",
+    softEnd: "#B9D3C4",
     focusStart: "#16A34A",
     focusEnd: "#22C55E",
     text: "#15803D",
-    softText: "#166534",
+    softText: "#3F5E4D",
     badgeBg: "#F0FDF4",
     badgeBorder: "#BBF7D0",
     bandFill: "#DCFCE7",
     accent: "#16A34A",
   },
   teal: {
-    softStart: "#99F6E4",
-    softEnd: "#5EEAD4",
+    softStart: "#CFE2E1",
+    softEnd: "#B4D2D0",
     focusStart: "#0D9488",
     focusEnd: "#14B8A6",
     text: "#0F766E",
-    softText: "#115E59",
+    softText: "#3E5D5B",
     badgeBg: "#F0FDFA",
     badgeBorder: "#99F6E4",
     bandFill: "#CCFBF1",
     accent: "#0D9488",
   },
   amber: {
-    softStart: "#FDE68A",
-    softEnd: "#FCD34D",
+    softStart: "#E6DFD4",
+    softEnd: "#D4C8B6",
     focusStart: "#D97706",
     focusEnd: "#F59E0B",
     text: "#B45309",
-    softText: "#92400E",
+    softText: "#6B5A45",
     badgeBg: "#FFFBEB",
     badgeBorder: "#FDE68A",
     bandFill: "#FEF3C7",
     accent: "#D97706",
   },
   purple: {
-    softStart: "#DDD6FE",
-    softEnd: "#C4B5FD",
+    softStart: "#DDD8EA",
+    softEnd: "#C6BDDD",
     focusStart: "#7C3AED",
     focusEnd: "#8B5CF6",
     text: "#6D28D9",
-    softText: "#5B21B6",
+    softText: "#564A6E",
     badgeBg: "#F5F3FF",
     badgeBorder: "#DDD6FE",
     bandFill: "#EDE9FE",
     accent: "#7C3AED",
   },
   red: {
-    softStart: "#FECACA",
-    softEnd: "#FCA5A5",
+    softStart: "#E7D9D9",
+    softEnd: "#D6BEBE",
     focusStart: "#DC2626",
     focusEnd: "#EF4444",
     text: "#B91C1C",
-    softText: "#991B1B",
+    softText: "#6B4A4A",
     badgeBg: "#FEF2F2",
     badgeBorder: "#FECACA",
     bandFill: "#FEE2E2",
@@ -144,7 +144,7 @@ const BAR_TONES = {
   },
   neutral: {
     softStart: "#CBD5E1",
-    softEnd: "#94A3B8",
+    softEnd: "#B0BECB",
     focusStart: "#334155",
     focusEnd: "#475569",
     text: "#334155",
@@ -764,7 +764,9 @@ function buildNiceTicks(minV, maxV, targetTicks = 4) {
 }
 
 function barDefsXml() {
-  const defs = [];
+  const defs = [
+    `<filter id="pip-shadow" x="-45%" y="-45%" width="190%" height="190%"><feDropShadow dx="0" dy="0.8" stdDeviation="1.15" flood-color="#0F172A" flood-opacity="0.24" /></filter>`,
+  ];
   for (const [key, t] of Object.entries(BAR_TONES)) {
     defs.push(
       `<linearGradient id="bh-s-${key}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="${t.softStart}"/><stop offset="100%" stop-color="${t.softEnd}"/></linearGradient>`,
@@ -778,12 +780,20 @@ function barDefsXml() {
   return `<defs>${defs.join("")}</defs>`;
 }
 
-function resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal) {
-  const isHighlight = Boolean(it.highlight) || (!hasExplicitHighlight && !hasExplicitTone && Number(it.value) === peakVal);
-  let key = it.tone && BAR_TONES[it.tone] ? it.tone : null;
-  if (!key) {
-    key = isHighlight ? "blue" : "neutral";
-  }
+function resolveChartTheme(theme, items) {
+  if (theme && BAR_TONES[theme]) return theme;
+  const hiItem = items.find((x) => x.highlight && x.tone && BAR_TONES[x.tone]);
+  if (hiItem) return hiItem.tone;
+  const toned = items.find((x) => x.tone && x.tone !== "neutral" && BAR_TONES[x.tone]);
+  if (toned) return toned.tone;
+  return "blue";
+}
+
+function resolveToneChoice(it, chartTheme, hasExplicitHighlight, peakVal) {
+  const isHighlight = Boolean(it.highlight) || (!hasExplicitHighlight && Number(it.value) === peakVal);
+  // Cohesive restraint: peers always share ONE unified chartTheme soft tinted-neutral tone (never random rainbow!),
+  // while highlighted items light up in their chosen semantic accent (defaulting to chartTheme).
+  const key = isHighlight ? (it.tone && BAR_TONES[it.tone] ? it.tone : chartTheme) : chartTheme;
   return { key, isHighlight, pal: BAR_TONES[key] };
 }
 
@@ -915,7 +925,7 @@ function resolveLeftLabelWidth(items, minW = 144, maxW = 228) {
   return Math.max(minW, Math.min(maxW, Math.ceil(maxPx + 14)));
 }
 
-function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference }) {
+function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference, theme }) {
   const svgParts = [];
   const hasRef = reference && Number.isFinite(Number(reference.value));
   let cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
@@ -940,14 +950,13 @@ function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference
   const scale = buildNiceTicks(0, Math.max(1, ...vals), 4);
   const xOf = (v) => plotX + (Math.max(0, Math.min(scale.hi, v)) / Math.max(scale.hi, 1)) * plotW;
 
-  const hasExplicitTone = items.some((x) => Boolean(x.tone));
+  const chartTheme = resolveChartTheme(theme, items);
   const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
 
   const rowH = items.some((x) => x.note) ? 52 : 42;
   const barH = 22;
   const plotH = items.length * rowH;
 
-  // Vertical dotted gridlines strictly inside right plot area
   for (const t of scale.ticks) {
     const gx = xOf(t);
     const isZero = t === 0;
@@ -957,7 +966,6 @@ function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference
     );
   }
 
-  // Reference vertical dashed line drawn BEHIND bars & haloed numbers
   if (hasRef) {
     const rv = Number(reference.value);
     const rx = xOf(rv);
@@ -977,7 +985,7 @@ function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference
     const by = ry + (rowH - barH) / 2 - 4;
     const val = Math.max(0, Number(it.value ?? 0));
     const bw = Math.max(6, xOf(val) - plotX);
-    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
+    const { key, isHighlight, pal } = resolveToneChoice(it, chartTheme, hasExplicitHighlight, peakVal);
     const gradId = isHighlight ? `bh-f-${key}` : `bh-s-${key}`;
 
     if (idx > 0) {
@@ -1000,7 +1008,7 @@ function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference
 
     const valStr = it.valueText || `${formatNumberStr(val)}${unit}`;
     const valX = plotX + bw + 9;
-    const valCol = isHighlight ? pal.text : it.tone ? pal.softText : "#334155";
+    const valCol = isHighlight ? pal.text : "#475569";
     svgParts.push(
       `<text x="${valX.toFixed(1)}" y="${(by + barH / 2 + 4.5).toFixed(1)}" ${HALO_ATTR} font-size="12.5" font-weight="${isHighlight ? "700" : "600"}" fill="${valCol}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
     );
@@ -1020,7 +1028,7 @@ function renderHorizontalBars({ W, padX, title, subtitle, unit, items, reference
   return wrapChartSvg(W, cursorY + plotH + 34, svgParts.join(""));
 }
 
-function renderVerticalBars({ W, padX, title, subtitle, unit, items, reference }) {
+function renderVerticalBars({ W, padX, title, subtitle, unit, items, reference, theme }) {
   const svgParts = [];
   const hasRef = reference && Number.isFinite(Number(reference.value));
   const cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
@@ -1047,10 +1055,9 @@ function renderVerticalBars({ W, padX, title, subtitle, unit, items, reference }
   const plotBottom = plotTop + plotH;
   const yOf = (v) => plotBottom - (Math.max(0, Math.min(scale.hi, v)) / Math.max(scale.hi, 1)) * plotH;
 
-  const hasExplicitTone = items.some((x) => Boolean(x.tone));
+  const chartTheme = resolveChartTheme(theme, items);
   const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
 
-  // Horizontal dashed gridlines
   for (const t of scale.ticks) {
     const gy = yOf(t);
     const isZero = t === 0;
@@ -1060,7 +1067,6 @@ function renderVerticalBars({ W, padX, title, subtitle, unit, items, reference }
     );
   }
 
-  // Reference horizontal dashed line BEFORE columns & haloed numbers, pill strictly in right margin
   if (hasRef) {
     const sy = yOf(Number(reference.value));
     const rPal = BAR_TONES[reference.tone] || BAR_TONES.green;
@@ -1082,13 +1088,13 @@ function renderVerticalBars({ W, padX, title, subtitle, unit, items, reference }
     const cx = plotLeft + slot * (idx + 0.5);
     const val = Math.max(0, Number(it.value ?? 0));
     const yTop = yOf(val);
-    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
+    const { key, isHighlight, pal } = resolveToneChoice(it, chartTheme, hasExplicitHighlight, peakVal);
     const gradId = isHighlight ? `bv-f-${key}` : `bv-s-${key}`;
 
     svgParts.push(`<path d="${vBarTopRounded(cx - colW / 2, yTop, colW, plotBottom, 6.5)}" fill="url(#${gradId})" />`);
 
     const valStr = it.valueText || `${formatNumberStr(val)}${unit}`;
-    const valCol = isHighlight ? pal.text : it.tone ? pal.softText : "#334155";
+    const valCol = isHighlight ? pal.text : "#475569";
     svgParts.push(
       `<text x="${cx.toFixed(1)}" y="${(yTop - 8).toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="12" font-weight="700" fill="${valCol}" font-family="${FONT_STACK}">${escXml(valStr)}</text>`
     );
@@ -1302,12 +1308,12 @@ function renderDivergingBars({ W, padX, title, subtitle, unit, items, reference 
   return wrapChartSvg(W, cursorY + plotH + 34, svgParts.join(""));
 }
 
-function renderCompactFloatingRange({ W, padX, title, subtitle, unit, items }) {
+function renderCompactFloatingRange({ W, padX, title, subtitle, unit, items, theme }) {
   const svgParts = [];
-  const firstToneKey = items.find((x) => x.tone && BAR_TONES[x.tone])?.tone || "blue";
+  const chartTheme = resolveChartTheme(theme, items);
   const legend = [
-    { label: "合理区间带", color: BAR_TONES[firstToneKey].accent, bold: false },
-    { label: "参考/实测点", color: BAR_TONES[firstToneKey].accent, kind: "dot", bold: false },
+    { label: "合理区间带", color: BAR_TONES[chartTheme].accent, bold: false },
+    { label: "参考/实测点", color: BAR_TONES[chartTheme].accent, kind: "dot", bold: false },
   ];
   const cursorY = renderChartHeader(svgParts, padX, W, title, subtitle, legend);
 
@@ -1326,12 +1332,11 @@ function renderCompactFloatingRange({ W, padX, title, subtitle, unit, items }) {
   const span = Math.max(scale.hi - scale.lo, 1);
   const xOf = (v) => plotX + ((v - scale.lo) / span) * plotW;
 
-  const hasExplicitTone = items.some((x) => Boolean(x.tone));
   const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
   const peakVal = Math.max(...items.map((x) => Number(x.value ?? 0)));
 
   const rowH = 50;
-  const barH = 14;
+  const barH = 16;
   const plotH = items.length * rowH;
 
   for (const t of scale.ticks) {
@@ -1353,7 +1358,7 @@ function renderCompactFloatingRange({ W, padX, title, subtitle, unit, items }) {
     const xL = xOf(low);
     const xR = xOf(high);
     const xA = xOf(val);
-    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
+    const { key, isHighlight, pal } = resolveToneChoice(it, chartTheme, hasExplicitHighlight, peakVal);
     const gradId = isHighlight ? `bh-f-${key}` : `bh-s-${key}`;
 
     if (idx > 0) {
@@ -1371,27 +1376,26 @@ function renderCompactFloatingRange({ W, padX, title, subtitle, unit, items }) {
       );
     }
 
-    svgParts.push(`<line x1="${plotX}" y1="${midY}" x2="${plotX + plotW}" y2="${midY}" stroke="#F1F5F9" stroke-width="3" stroke-linecap="round" />`);
+    svgParts.push(`<line x1="${plotX}" y1="${midY}" x2="${plotX + plotW}" y2="${midY}" stroke="#F1F5F9" stroke-width="2.5" stroke-linecap="round" />`);
     svgParts.push(
-      `<rect x="${xL.toFixed(1)}" y="${by}" width="${Math.max(16, xR - xL).toFixed(1)}" height="${barH}" rx="${barH / 2}" fill="url(#${gradId})" />`
+      `<rect x="${xL.toFixed(1)}" y="${by}" width="${Math.max(18, xR - xL).toFixed(1)}" height="${barH}" rx="${barH / 2}" fill="url(#${gradId})" />`
     );
 
-    // Clean Apple-style single solid white pip (no concentric bullseye ring!)
-    const rimCol = isHighlight ? pal.accent : it.tone ? pal.softText : "#64748B";
+    // Larger, clean Apple-style solid white dot (r=5.0 with soft shadow, zero bullseye ring!)
     svgParts.push(
-      `<circle cx="${xA.toFixed(1)}" cy="${midY}" r="3.6" fill="#FFFFFF" stroke="${rimCol}" stroke-opacity="0.45" stroke-width="1.2" />`
+      `<circle cx="${xA.toFixed(1)}" cy="${midY}" r="5" fill="#FFFFFF" filter="url(#pip-shadow)" />`
     );
 
     svgParts.push(
       `<text x="${(xL - 8).toFixed(1)}" y="${(midY + 4).toFixed(1)}" text-anchor="end" ${HALO_ATTR} font-size="11" font-weight="500" fill="#64748B" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(low)}${unit}`)}</text>` +
-        `<text x="${(xR + 8).toFixed(1)}" y="${(midY + 4).toFixed(1)}" text-anchor="start" ${HALO_ATTR} font-size="11" font-weight="${isHighlight ? "700" : "600"}" fill="${isHighlight ? pal.text : "#334155"}" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(high)}${unit}`)}</text>`
+        `<text x="${(xR + 8).toFixed(1)}" y="${(midY + 4).toFixed(1)}" text-anchor="start" ${HALO_ATTR} font-size="11" font-weight="${isHighlight ? "700" : "600"}" fill="${isHighlight ? pal.text : "#475569"}" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(high)}${unit}`)}</text>`
     );
   });
 
   return wrapChartSvg(W, cursorY + plotH + 34, svgParts.join(""));
 }
 
-function renderWaterlineRange({ W, padX, title, subtitle, unit, items }) {
+function renderWaterlineRange({ W, padX, title, subtitle, unit, items, theme }) {
   const innerW = W - padX * 2;
   const svgParts = [];
   let cursorY = renderChartHeader(svgParts, padX, W, title, subtitle);
@@ -1412,65 +1416,62 @@ function renderWaterlineRange({ W, padX, title, subtitle, unit, items }) {
     rowBounds.every((b) => b.lo === rowBounds[0].lo && b.hi === rowBounds[0].hi) &&
     rowBounds[0].hi > rowBounds[0].lo;
 
-  const hasExplicitTone = items.some((x) => Boolean(x.tone));
+  const chartTheme = resolveChartTheme(theme, items);
   const hasExplicitHighlight = items.some((x) => Boolean(x.highlight));
   const peakVal = Math.max(...items.map((x) => Number(x.value ?? 0)));
 
+  const gridTopY = cursorY;
+  const trackPad = 10;
+  const gridSvg = [];
+  const rowSvg = [];
+
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    const { key, isHighlight, pal } = resolveToneChoice(it, hasExplicitTone, hasExplicitHighlight, peakVal);
-    const useFocusGrad = isHighlight || Boolean(it.tone);
-    const gradId = useFocusGrad ? (isHighlight ? `bh-f-${key}` : `bh-s-${key}`) : `bh-s-neutral`;
+    const { key, isHighlight, pal } = resolveToneChoice(it, chartTheme, hasExplicitHighlight, peakVal);
+    const gradId = isHighlight ? `bh-f-${key}` : `bh-s-${key}`;
     const val = Number(it.value ?? 0);
     const valLabel = it.valueText || `${formatNumberStr(val)}${unit}`;
 
-    svgParts.push(
-      `<text x="${padX}" y="${cursorY + 14}" font-size="13.5" font-weight="700" fill="#0F172A" font-family="${FONT_STACK}">${escXml(it.label)}</text>`
+    rowSvg.push(
+      `<text x="${padX}" y="${cursorY + 14}" font-size="13.5" font-weight="${isHighlight ? "700" : "600"}" fill="${isHighlight ? "#0F172A" : "#334155"}" font-family="${FONT_STACK}">${escXml(it.label)}</text>`
     );
     if (it.badge) {
       const bx = padX + measureTextPx(it.label, 13.5) + 10;
-      const bwTag = Math.ceil(measureTextPx(it.badge, 10)) + 14;
+      const bwTag = Math.ceil(measureTextPx(it.badge, 9.8)) + 14;
       if (bx + bwTag < W - padX - measureTextPx(valLabel, 13.5) - 16) {
-        svgParts.push(
-          `<rect x="${bx.toFixed(1)}" y="${cursorY + 1}" width="${bwTag}" height="18" rx="9" fill="${pal.badgeBg}" stroke="${pal.badgeBorder}" stroke-width="1" />` +
-            `<text x="${(bx + bwTag / 2).toFixed(1)}" y="${cursorY + 13.5}" text-anchor="middle" font-size="10" font-weight="700" fill="${pal.text}" font-family="${FONT_STACK}">${escXml(it.badge)}</text>`
+        rowSvg.push(
+          `<rect x="${bx.toFixed(1)}" y="${cursorY + 1.5}" width="${bwTag}" height="17" rx="8.5" fill="${pal.badgeBg}" stroke="${pal.badgeBorder}" stroke-width="1" />` +
+            `<text x="${(bx + bwTag / 2).toFixed(1)}" y="${cursorY + 13.2}" text-anchor="middle" font-size="9.8" font-weight="700" fill="${pal.text}" font-family="${FONT_STACK}">${escXml(it.badge)}</text>`
         );
       }
     }
-    svgParts.push(
-      `<text x="${W - padX}" y="${cursorY + 14}" text-anchor="end" font-size="13.5" font-weight="700" fill="${isHighlight || it.tone ? pal.text : "#334155"}" font-family="${FONT_STACK}">${escXml(valLabel)}</text>`
+    rowSvg.push(
+      `<text x="${W - padX}" y="${cursorY + 14}" text-anchor="end" font-size="13.5" font-weight="700" fill="${isHighlight ? pal.text : "#475569"}" font-family="${FONT_STACK}">${escXml(valLabel)}</text>`
     );
     if (it.note) {
-      const noteLines = wrapText(it.note, innerW, 11.5, 2);
+      const noteLines = wrapText(it.note, innerW, 11.2, 2);
       for (const ln of noteLines) {
-        svgParts.push(
-          `<text x="${padX}" y="${cursorY + 32}" font-size="11.5" fill="#64748B" font-family="${FONT_STACK}">${escXml(ln)}</text>`
+        rowSvg.push(
+          `<text x="${padX}" y="${cursorY + 31}" font-size="11.2" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(ln)}</text>`
         );
-        cursorY += 16;
+        cursorY += 15;
       }
-      cursorY += 5;
+      cursorY += 4;
     }
 
     const barY = cursorY + 22;
-    const barH = 11;
+    const barH = 16;
     const barMidY = barY + barH / 2;
     const anchors = Array.isArray(it.anchors) ? it.anchors : [];
     const { lo, hi } = rowBounds[i];
     const span = Math.max(hi - lo, 1);
-    const trackPad = 10;
     const xOf = (v) =>
       padX + trackPad + Math.max(0, Math.min(1, (v - lo) / span)) * (innerW - trackPad * 2);
 
-    // Subtle Apple Weather style slot track + crisp internal quarter ticks
-    svgParts.push(
-      `<rect x="${padX}" y="${barY}" width="${innerW}" height="${barH}" rx="5.5" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="0.8" />`
+    // Ultra-clean hairline horizontal guide (NO heavy bordered gray progress box!)
+    rowSvg.push(
+      `<line x1="${padX}" y1="${barMidY}" x2="${W - padX}" y2="${barMidY}" stroke="#EEF2F6" stroke-width="3" stroke-linecap="round" />`
     );
-    for (const frac of [0.25, 0.5, 0.75]) {
-      const tx = padX + trackPad + (innerW - trackPad * 2) * frac;
-      svgParts.push(
-        `<line x1="${tx.toFixed(1)}" y1="${barY + 2}" x2="${tx.toFixed(1)}" y2="${barY + barH - 2}" stroke="#CBD5E1" stroke-width="1" />`
-      );
-    }
 
     const curX = xOf(val);
     const hasFloatingBand = it.low != null && it.high != null && Number(it.high) > Number(it.low);
@@ -1479,12 +1480,12 @@ function renderWaterlineRange({ W, padX, title, subtitle, unit, items }) {
     if (hasFloatingBand) {
       bandLeftX = xOf(Number(it.low));
       bandRightX = xOf(Number(it.high));
-      svgParts.push(
-        `<rect x="${bandLeftX.toFixed(1)}" y="${barY}" width="${Math.max(16, bandRightX - bandLeftX).toFixed(1)}" height="${barH}" rx="5.5" fill="url(#${gradId})" />`
+      rowSvg.push(
+        `<rect x="${bandLeftX.toFixed(1)}" y="${barY}" width="${Math.max(20, bandRightX - bandLeftX).toFixed(1)}" height="${barH}" rx="${barH / 2}" fill="url(#${gradId})" />`
       );
     } else {
-      svgParts.push(
-        `<rect x="${padX}" y="${barY}" width="${Math.max(12, curX - padX).toFixed(1)}" height="${barH}" rx="5.5" fill="url(#${gradId})" />`
+      rowSvg.push(
+        `<path d="${hBarRightRounded(padX, barY, Math.max(16, curX - padX), barH, barH / 2)}" fill="url(#${gradId})" />`
       );
     }
 
@@ -1495,21 +1496,20 @@ function renderWaterlineRange({ W, padX, title, subtitle, unit, items }) {
         const ax = xOf(v);
         const { name, valStr } = formatAnchorValueText(anc.label, anc.value, unit);
         const fullText = valStr ? `${name} ${valStr}` : name;
-        const w = Math.ceil(measureTextPx(fullText, 10.6)) + 16;
+        const w = Math.ceil(measureTextPx(fullText, 11)) + 10;
         return { anc, v, ax, name, valStr, fullText, w, left: 0, cx: ax, row: 0 };
       })
       .sort((a, b) => a.ax - b.ax);
 
     const hasAnchorNearVal = sortedAnchors.some((a) => Math.abs(a.ax - curX) <= 10);
     if (!hasAnchorNearVal && !hasFloatingBand) {
-      svgParts.push(
-        `<circle cx="${curX.toFixed(1)}" cy="${barMidY}" r="4.2" fill="${pal.accent}" stroke="#FFFFFF" stroke-width="2" />`
+      rowSvg.push(
+        `<circle cx="${curX.toFixed(1)}" cy="${barMidY}" r="5" fill="#FFFFFF" filter="url(#pip-shadow)" />`
       );
     }
 
     if (sortedAnchors.length > 0) {
-      const pillH = 22;
-      const gap = 10;
+      const gap = 14;
       const totalSingleRowW =
         sortedAnchors.reduce((acc, a) => acc + a.w, 0) + gap * Math.max(0, sortedAnchors.length - 1);
 
@@ -1529,99 +1529,95 @@ function renderWaterlineRange({ W, padX, title, subtitle, unit, items }) {
             row1.push(a);
           }
         });
-        packRow1D(row0, padX, W - padX, 8);
-        packRow1D(row1, padX, W - padX, 8);
+        packRow1D(row0, padX, W - padX, 10);
+        packRow1D(row1, padX, W - padX, 10);
         rowsCount = row1.length > 0 ? 2 : 1;
       }
 
-      const pillY0 = barY + barH + 20;
-      const pillY1 = pillY0 + pillH + 8;
+      const lblY0 = barY + barH + 25;
+      const lblY1 = lblY0 + 18;
 
-      // 1) Smooth monotonic leaders FIRST (strictly behind pills)
-      const leaderSvg = [];
+      // 1) Whisper-thin clean leader stems (minimalist, zero heavy boxes!)
       for (const a of sortedAnchors) {
-        const targetY = a.row === 0 ? pillY0 : pillY1;
-        const startY = barMidY + 5;
-        const inBand = a.ax >= bandLeftX - 2 && a.ax <= bandRightX + 2;
-        const strokeCol = inBand ? pal.accent : "#94A3B8";
-        if (Math.abs(a.cx - a.ax) <= 2.5) {
-          leaderSvg.push(
-            `<line x1="${a.ax.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${a.ax.toFixed(1)}" y2="${targetY.toFixed(1)}" stroke="${strokeCol}" stroke-opacity="0.62" stroke-width="1.25" />`
+        const targetY = (a.row === 0 ? lblY0 : lblY1) - 11;
+        const startY = barY + barH + 2;
+        if (Math.abs(a.cx - a.ax) <= 3) {
+          rowSvg.push(
+            `<line x1="${a.ax.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${a.ax.toFixed(1)}" y2="${targetY.toFixed(1)}" stroke="#CBD5E1" stroke-width="1.15" />`
           );
         } else {
-          const yMid = a.row === 0 ? barY + barH + 11 : barY + barH + 14;
-          leaderSvg.push(
-            `<path d="M ${a.ax.toFixed(1)} ${startY.toFixed(1)} C ${a.ax.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${targetY.toFixed(1)}" fill="none" stroke="${strokeCol}" stroke-opacity="0.62" stroke-width="1.25" />`
+          const yMid = a.row === 0 ? barY + barH + 8 : barY + barH + 10;
+          rowSvg.push(
+            `<path d="M ${a.ax.toFixed(1)} ${startY.toFixed(1)} C ${a.ax.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${yMid.toFixed(1)}, ${a.cx.toFixed(1)} ${targetY.toFixed(1)}" fill="none" stroke="#CBD5E1" stroke-width="1.15" />`
           );
         }
       }
-      svgParts.push(leaderSvg.join(""));
 
-      // 2) Clean single-dot on-track anchor markers (zero bullseye rings!)
+      // 2) Larger, tactile pure-white Apple dots (r=5.0, soft shadow, ZERO bullseye rings!)
       for (const a of sortedAnchors) {
         const inBand = a.ax >= bandLeftX - 2 && a.ax <= bandRightX + 2;
         if (inBand) {
-          svgParts.push(
-            `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="3.5" fill="#FFFFFF" stroke="${pal.accent}" stroke-opacity="0.45" stroke-width="1.2" />`
+          rowSvg.push(
+            `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="5" fill="#FFFFFF" filter="url(#pip-shadow)" />`
           );
         } else {
-          svgParts.push(
-            `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="4.2" fill="#475569" stroke="#FFFFFF" stroke-width="2" />`
+          rowSvg.push(
+            `<circle cx="${a.ax.toFixed(1)}" cy="${barMidY}" r="4.8" fill="#64748B" stroke="#FFFFFF" stroke-width="2" />`
           );
         }
       }
 
-      // 3) Opaque pill callouts ON TOP
+      // 3) Clean borderless typography with white halo (matches all other charts!)
       for (const a of sortedAnchors) {
-        const py = a.row === 0 ? pillY0 : pillY1;
-        const inBand = a.ax >= bandLeftX - 2 && a.ax <= bandRightX + 2;
-        const pillBorder = inBand ? pal.badgeBorder : "#CBD5E1";
-        const pillFill = inBand ? "#FFFFFF" : "#F8FAFC";
-        const valColor = inBand ? pal.text : "#0F172A";
+        const ty = a.row === 0 ? lblY0 : lblY1;
+        const valColor = isHighlight ? pal.text : "#334155";
         const tspanContent = a.valStr
-          ? `<tspan fill="#334155" font-weight="500">${escXml(a.name)}</tspan><tspan fill="${valColor}" font-weight="700"> ${escXml(a.valStr)}</tspan>`
-          : `<tspan fill="#334155" font-weight="600">${escXml(a.name)}</tspan>`;
-        svgParts.push(
-          `<rect x="${a.left.toFixed(1)}" y="${py.toFixed(1)}" width="${a.w}" height="${pillH}" rx="6" fill="${pillFill}" stroke="${pillBorder}" stroke-width="1" />` +
-            `<text x="${(a.left + a.w / 2).toFixed(1)}" y="${(py + 14.5).toFixed(1)}" text-anchor="middle" font-size="10.6" font-family="${FONT_STACK}">${tspanContent}</text>`
+          ? `<tspan fill="#64748B" font-weight="500">${escXml(a.name)}</tspan><tspan fill="${valColor}" font-weight="700"> ${escXml(a.valStr)}</tspan>`
+          : `<tspan fill="#475569" font-weight="600">${escXml(a.name)}</tspan>`;
+        rowSvg.push(
+          `<text x="${(a.left + a.w / 2).toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" ${HALO_ATTR} font-size="11" font-family="${FONT_STACK}">${tspanContent}</text>`
         );
       }
 
-      cursorY = (rowsCount > 1 ? pillY1 : pillY0) + pillH + 16;
+      cursorY = (rowsCount > 1 ? lblY1 : lblY0) + 18;
     } else {
       cursorY = barY + barH + 22;
     }
 
     if (i < items.length - 1) {
-      svgParts.push(
-        `<line x1="${padX}" y1="${cursorY - 5}" x2="${W - padX}" y2="${cursorY - 5}" stroke="#F1F5F9" stroke-width="1" />`
+      rowSvg.push(
+        `<line x1="${padX}" y1="${cursorY - 6}" x2="${W - padX}" y2="${cursorY - 6}" stroke="#F8FAFC" stroke-width="1" />`
       );
       cursorY += 8;
     }
   }
 
+  // Unified faint vertical dotted gridlines behind rows when rows share a scale
   if (sharedRangeScale && items.length > 0) {
-    const scaleY = cursorY + 4;
     const axisLo = rowBounds[0].lo;
     const axisHi = rowBounds[0].hi;
-    const trackPad = 10;
-    svgParts.push(
-      `<line x1="${padX}" y1="${scaleY - 4}" x2="${W - padX}" y2="${scaleY - 4}" stroke="#E2E8F0" stroke-width="1" />`
-    );
+    const scaleY = cursorY + 2;
     for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
       const gx = padX + trackPad + (innerW - trackPad * 2) * frac;
       const tickVal = Math.round(axisLo + (axisHi - axisLo) * frac);
       const align = frac === 0 ? "start" : frac === 1 ? "end" : "middle";
       const lblX = frac === 0 ? padX : frac === 1 ? W - padX : gx;
-      svgParts.push(
-        `<line x1="${gx.toFixed(1)}" y1="${scaleY - 4}" x2="${gx.toFixed(1)}" y2="${scaleY}" stroke="#CBD5E1" stroke-width="1" />` +
-          `<text x="${lblX.toFixed(1)}" y="${scaleY + 12}" text-anchor="${align}" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(tickVal)}${unit}`)}</text>`
+      if (frac > 0 && frac < 1) {
+        gridSvg.push(
+          `<line x1="${gx.toFixed(1)}" y1="${gridTopY}" x2="${gx.toFixed(1)}" y2="${scaleY - 4}" stroke="#F1F5F9" stroke-width="1" stroke-dasharray="3 3" />`
+        );
+      }
+      rowSvg.push(
+        `<text x="${lblX.toFixed(1)}" y="${scaleY + 12}" text-anchor="${align}" font-size="10.5" fill="#94A3B8" font-family="${FONT_STACK}">${escXml(`${formatNumberStr(tickVal)}${unit}`)}</text>`
       );
     }
+    rowSvg.push(
+      `<line x1="${padX}" y1="${scaleY - 4}" x2="${W - padX}" y2="${scaleY - 4}" stroke="#E2E8F0" stroke-width="1" />`
+    );
     cursorY = scaleY + 20;
   }
 
-  return wrapChartSvg(W, cursorY + 14, svgParts.join(""));
+  return wrapChartSvg(W, cursorY + 12, svgParts.join("") + gridSvg.join("") + rowSvg.join(""));
 }
 
 function detectAutoBarMode(items) {
@@ -1649,6 +1645,7 @@ export function renderRangeBarsSvg({
   subtitle,
   mode = "auto",
   unit = "",
+  theme = null,
   items = [],
   reference = null,
   seriesLabels = null,
@@ -1665,10 +1662,10 @@ export function renderRangeBarsSvg({
     m = detectAutoBarMode(cleanItems);
   }
   if (m === "compare" || m === "horizontal") {
-    return renderHorizontalBars({ W, padX, title, subtitle, unit, items: cleanItems, reference });
+    return renderHorizontalBars({ W, padX, title, subtitle, unit, items: cleanItems, reference, theme });
   }
   if (m === "vertical") {
-    return renderVerticalBars({ W, padX, title, subtitle, unit, items: cleanItems, reference });
+    return renderVerticalBars({ W, padX, title, subtitle, unit, items: cleanItems, reference, theme });
   }
   if (m === "grouped") {
     return renderGroupedBars({ W, padX, title, subtitle, unit, items: cleanItems, seriesLabels });
@@ -1677,13 +1674,12 @@ export function renderRangeBarsSvg({
     return renderDivergingBars({ W, padX, title, subtitle, unit, items: cleanItems, reference });
   }
 
-  // mode === "range": auto-select compact floating capsule when low/high given without anchors
   const useCompactFloating =
     cleanItems.every((it) => it.low != null && it.high != null && (!Array.isArray(it.anchors) || it.anchors.length === 0));
   if (useCompactFloating) {
-    return renderCompactFloatingRange({ W, padX, title, subtitle, unit, items: cleanItems });
+    return renderCompactFloatingRange({ W, padX, title, subtitle, unit, items: cleanItems, theme });
   }
-  return renderWaterlineRange({ W, padX, title, subtitle, unit, items: cleanItems });
+  return renderWaterlineRange({ W, padX, title, subtitle, unit, items: cleanItems, theme });
 }
 
 export function writeSvgAsset(mediaDir, prefix, svgText) {

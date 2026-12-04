@@ -185,6 +185,12 @@ const RENDER_RANGE_BARS_SCHEMA = {
       type: "string",
       description: "数值单位（如 元、s、m、W、分、%）",
     },
+    theme: {
+      type: "string",
+      enum: ["blue", "green", "amber", "teal", "purple", "red", "neutral"],
+      description:
+        "整图统一的简约主题色系（非焦点同级柱自动采用该主题下极低饱和同色系柔和灰调，避免多色杂乱；焦点项以该主题主色高亮）",
+    },
     reference: {
       type: "object",
       additionalProperties: false,
@@ -368,6 +374,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       subtitle: args.subtitle,
       mode: safeMode,
       unit: args.unit || "",
+      theme: args.theme || null,
       reference: args.reference || null,
       seriesLabels: Array.isArray(args.seriesLabels) ? args.seriesLabels : null,
       items,
