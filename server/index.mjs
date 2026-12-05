@@ -266,19 +266,19 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: "prepare_photos",
       description:
-        "【写正文前按需备真实摄影照】一次并发准备 1–18 张本地圆角高清 WebP（portrait 紧凑人像高约 208px / object 中幅实物宽约 360px / scene 大画幅风景地标与剧照宽约 610–720px）。凡正文涉及人物、未展示过的选购型号/配件外观或风景实拍时主动调用（多轮追问亦独立评估）；真快答免调，不设题材定式。",
+        "【写正文前按需备真实摄影照】一次并发准备 1–18 张本地圆角高清 WebP（portrait 紧凑人像高约 208px / object 中幅实物宽约 360px / scene 大画幅风景地标与剧照宽约 610–720px）。核心讨论对象需要看真实样貌（未展示过的人物、选购型号/配件或风景实拍）时按需调用，多轮追问独立评估；顺带提及或快答免调，不设题材定式。",
       inputSchema: PREPARE_PHOTOS_SCHEMA,
     },
     {
       name: "render_architecture",
       description:
-        "【按需备静态分层结构图】当正文剖析系统/器件叠层、组织脉络、技术路线或信号链路对照时主动调用，生成矢量分层 SVG（自然分层、每层 1–4 卡、可选右侧 sideRail 贯穿柱、干净流向）。返回原生 ![]() 链接，位置由正文节奏决定（非开篇固定套路）。",
+        "【按需备静态分层结构图】正文剖析系统/器件叠层、组织脉络、技术路线或信号链路对照时按需调用，生成矢量分层 SVG（自然分层、每层 1–4 卡、可选右侧 sideRail 贯穿柱、干净流向）。返回原生 ![]() 链接，位置由正文节奏决定（非开篇固定套路）。",
       inputSchema: RENDER_ARCHITECTURE_SCHEMA,
     },
     {
       name: "render_range_bars",
       description:
-        "【按需备简约现代柱形/区间对比图】支持按内容自动选型（auto）或显式指定 horizontal 横柱、vertical 竖柱、range 悬浮区间/多锚点水位、grouped 双柱分组、diverging 双向偏差；当存在显著价差水位、代际指标对比或正负增减分化时主动配图辅助表格理解，真快答免调。",
+        "【按需备简约现代柱形/区间对比图】支持按内容自动选型（auto）或显式指定 horizontal 横柱、vertical 竖柱、range 悬浮区间/多锚点水位、grouped 双柱分组、diverging 双向偏差；存在明显价差水位、双系列对照或正负增减分化且图表比纯表更直观时按需调用，快答免调。",
       inputSchema: RENDER_RANGE_BARS_SCHEMA,
     },
   ],
