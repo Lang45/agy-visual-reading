@@ -9,7 +9,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { ImageResolver, runWithConcurrency } from "./image_fetcher.mjs";
 import {
-  renderArchitectureSvg,
+  finalizeBespokeDiagramSvg,
   renderRangeBarsSvg,
   writeSvgAsset,
 } from "./svg_renderer.mjs";
@@ -56,7 +56,7 @@ const PREPARE_PHOTOS_SCHEMA = {
           query: {
             type: "string",
             description:
-              "简洁具象英文检索词（人物用 '<Name> <Org/Show> portrait headshot'；风景地标/剧照用 '<Place/Show> <Scene> wide landscape/still photo'；实物用具体英文名 + photo）",
+              "简洁具象检索词：国际人物/型号/地标优先英文（'<Name> portrait headshot' / '<Model> product photo' / '<Place> wide landscape photo'）；中国本土限定型号、国内古建文物与中文特有风物可用精确中文名+型号/特征（如 '小米路由器 BE6500 Pro 官图 实拍' / '五台县南禅寺大殿 实拍'）",
           },
           kind: {
             type: "string",
@@ -78,86 +78,19 @@ const PREPARE_PHOTOS_SCHEMA = {
   },
 };
 
-const RENDER_ARCHITECTURE_SCHEMA = {
+const RENDER_DIAGRAM_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["stages"],
+  required: ["svg"],
   properties: {
     title: {
       type: "string",
-      description: "架构图标题",
+      description: "可选图名/替代文字（简体中文）",
     },
-    subtitle: {
+    svg: {
       type: "string",
-      description: "可选极简副标题",
-    },
-    stages: {
-      type: "array",
-      minItems: 2,
-      maxItems: 7,
       description:
-        "从上到下的逻辑分层列表（按真实架构自然分层，每层 1–4 张卡片；卡片聚焦结构定位、负责人与关键归属，让读者一目了然并更好理解正文）",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["id", "title", "nodes"],
-        properties: {
-          id: { type: "string" },
-          title: { type: "string" },
-          tone: {
-            type: "string",
-            enum: ["neutral", "blue", "green", "amber", "red", "purple"],
-          },
-          nodes: {
-            type: "array",
-            minItems: 1,
-            maxItems: 4,
-            items: {
-              type: "object",
-              additionalProperties: false,
-              required: ["id", "name"],
-              properties: {
-                id: { type: "string" },
-                name: { type: "string" },
-                owner: { type: "string" },
-                summary: { type: "string", description: "简明定位或核心应用/产品" },
-                detail: { type: "string" },
-                tags: { type: "array", items: { type: "string" }, description: "可选关键标签" },
-              },
-            },
-          },
-        },
-      },
-    },
-    links: {
-      type: "array",
-      description: "层间与同层核心主干流向关系（聚焦主要上下游逻辑，保持连线直观清爽，避免繁琐交叉）",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["from", "to"],
-        properties: {
-          from: { type: "string" },
-          to: { type: "string" },
-          label: { type: "string" },
-        },
-      },
-    },
-    sideRail: {
-      type: "object",
-      additionalProperties: false,
-      description: "可选右侧纵向贯穿柱，用于全局治理/安全红队/合规监控等跨所有层级的横切模块（比画跨多层绕线直观得多）",
-      required: ["title"],
-      properties: {
-        title: { type: "string" },
-        owner: { type: "string" },
-        summary: { type: "string" },
-        tags: { type: "array", items: { type: "string" } },
-        tone: {
-          type: "string",
-          enum: ["neutral", "blue", "green", "amber", "red", "purple"],
-        },
-      },
+        "按当前信息结构自主设计的原生 <svg viewBox=\"0 0 W H\">...</svg> 源码（建议宽 720–800；全简体中文；文字保持沉稳中性灰黑层级，阶段递进轻调底色，自带真实物理外表的对象按原色表达；机理图画全关键行为且每类只出现一次；服务端自动执行安全净化、XML 与文字防重叠/防溢出几何校验）。",
     },
   },
 };
@@ -266,14 +199,14 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     {
       name: "prepare_photos",
       description:
-        "【写正文前按需备真实摄影照】一次并发准备 1–18 张本地圆角高清 WebP（portrait 紧凑人像高约 208px / object 中幅实物宽约 360px / scene 大画幅风景地标与剧照宽约 610–720px）。核心讨论对象需要看真实样貌（未展示过的人物、选购型号/配件或风景实拍）时按需调用，多轮追问独立评估；顺带提及或快答免调，不设题材定式。",
+        "【写正文前按需备真实摄影照】一次并发准备 1–18 张本地圆角高清 WebP（portrait 紧凑人像高约 208px / object 中幅实物宽约 360px / scene 大画幅风景地标与剧照宽约 610–720px）。核心讨论对象需要看真实样貌或靠形态分辨（未展示过的人物、选购型号/器物、文物艺术/动植物辨识或风景剧照实拍）时按需调用，多轮追问独立评估；顺带提及或快答免调，不设题材定式。",
       inputSchema: PREPARE_PHOTOS_SCHEMA,
     },
     {
-      name: "render_architecture",
+      name: "render_diagram",
       description:
-        "【按需备静态分层结构图】正文剖析系统/器件叠层、组织脉络、技术路线或信号链路对照时按需调用，生成矢量分层 SVG（自然分层、每层 1–4 卡、可选右侧 sideRail 贯穿柱、干净流向）。返回原生 ![]() 链接，位置由正文节奏决定（非开篇固定套路）。",
-      inputSchema: RENDER_ARCHITECTURE_SCHEMA,
+        "【按信息结构自主绘制矢量图】根据内容真实结构自主设计精简原生 SVG（架构/流程/拓扑/代码调用链与状态机/机理剖面/空间布局与地理动线/轻量趋势曲线与象限占比拆解等）；中文对话中图内标题与标注一律使用简体中文，文字简短不溢出不遮挡。",
+      inputSchema: RENDER_DIAGRAM_SCHEMA,
     },
     {
       name: "render_range_bars",
@@ -332,28 +265,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     };
   }
 
-  if (toolName === "render_architecture") {
-    const stages = Array.isArray(args.stages) ? args.stages : [];
-    if (stages.length === 0) {
+  if (toolName === "render_diagram") {
+    const res = await finalizeBespokeDiagramSvg(args.svg);
+    if (!res.ok) {
       return {
         isError: true,
-        content: [{ type: "text", text: "render_architecture 需要至少 2 层 stages。" }],
+        content: [{ type: "text", text: res.error }],
       };
     }
-    const svg = renderArchitectureSvg({
-      title: args.title,
-      subtitle: args.subtitle,
-      stages,
-      links: Array.isArray(args.links) ? args.links : [],
-      sideRail: args.sideRail || null,
-    });
-    const saved = writeSvgAsset(mediaDir, "arch", svg);
+    const saved = writeSvgAsset(mediaDir, "diagram", res.svg);
+    const alt = safeAttr(args.title || "结构示意图");
     return {
       content: [
         {
           type: "text",
           text:
-            `分层架构图已生成（全宽无滚动条，点击可放大）。请依正文自然脉络在最有助于理解结构与联动的位置（不必套路化硬塞开头，中段剖析或收束梳理处皆宜）上下各空一行原样粘贴：\n![](${saved.fileUrl})`,
+            `自主矢量图已生成（${res.width}×${res.height}，点击可放大）。请依正文自然脉络在最有助于理解的位置上下各空一行原样粘贴：\n![${alt}](${saved.fileUrl})`,
         },
       ],
     };

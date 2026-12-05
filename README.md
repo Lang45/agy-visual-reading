@@ -24,7 +24,7 @@
 
 </div>
 
-`agy-visual-reading` is a native visual reading aid plugin (`agy-inline-cards`) and global skill (`visual-reading`) for **Google Antigravity (AGY)**. It transforms long-form agent responses and scheduled digests into **smart, scannable, comprehension-driven visual pages** — combining real-world photography, clean layered architecture diagrams, zero-overlap range waterlines, inline interactive HTML widgets (`generative_ui`), and custom AI schematics (`image-generator`).
+`agy-visual-reading` is a native visual reading aid plugin (`agy-inline-cards`) and global skill (`visual-reading`) for **Google Antigravity (AGY)**. It transforms long-form agent responses, document/code deep dives, and scheduled digests into **smart, scannable, comprehension-driven visual pages** — combining real-world photography, autonomous bespoke vector diagrams (`render_diagram` with geometric collision linting), minimalist multi-mode bar/range charts, inline interactive HTML widgets (`generative_ui`), and custom AI schematics (`image-generator`).
 
 Unlike heavy iframe card plugins or rigid "overview-card-at-top" templates, `agy-visual-reading` keeps **prose quality and typography strictly primary**: quick Q&As return in plain text with zero tool overhead, while deep explanations select only the visual format that actually helps the reader understand the text — pre-fetched in parallel and streamed in a single unbroken turn with zero flicker and zero mid-article truncation.
 
@@ -62,7 +62,7 @@ Both diagrams below are rendered directly by this repository's [`server/svg_rend
 
 ### Key Media Engineering Safeguards
 
-- **Smart Multi-Source Routing**: Portraits cross-check Wikipedia/Wikimedia + Tavily; generic everyday objects (like fruits) blend CC0/open photography (Openverse) with Tavily; exact commercial product SKUs route directly to Tavily first so generic stock repositories never hijack slot #1 with an unrelated product from the same brand.
+- **Smart Multi-Source & Bilingual Routing**: Portraits cross-check Wikipedia/Wikimedia + Tavily; generic everyday objects blend Openverse with Tavily; exact commercial SKUs route to Tavily first so generic stock never hijacks slot #1; and China-domestic models & heritage landmarks support exact CJK queries alongside `zh.wikipedia.org` high-resolution fallback.
 - **Model-Preserving Fallback**: When a Pass-1 query falls back to Pass-2 relaxation, filler adjectives (color, `"wireless"`, `"product photo"`) are stripped while **brand + alphanumeric model codes + category nouns are strictly preserved**.
 - **Clean Local Caching & Proxy Support**: Validated `.webp` outputs are cached locally for 7 days under `~/.gemini/antigravity/inline-cards-media/` (`v14` for `object`/`scene`, `v13` for `portrait`), inherit host proxy settings cleanly via `NODE_USE_ENV_PROXY=1`, and gracefully omit an image rather than inserting a mismatched photo.
 
@@ -124,12 +124,12 @@ Both diagrams below are rendered directly by this repository's [`server/svg_rend
 
 | Reader Comprehension Need | Engine | Output Format & Scale |
 | :--- | :--- | :--- |
-| Fast lookup, exact timing/dosage, code/CLI fix | **None (Direct Prose)** | Instant plain text — zero tool calls |
-| Seeing real people, hardware, landmarks, or film stills | `prepare_photos` (MCP) | Block-safe `<p><img width="..." /></p>` rounded Retina WebP (`portrait` ~208px H · `object` ~360px W · `scene` ~610–720px W) |
-| Untangling system tiers, org reporting, or upstream/downstream flow | `render_architecture` (MCP) | Native full-width vector SVG (2–7 natural tiers, 1–4 cards/tier, optional right-side `sideRail`, zero PCB wire spaghetti) |
-| Comparing scalar metrics, price tiers, before/after pairs, or +/- deltas | `render_range_bars` (MCP) | Native minimalist SVG (`auto` selects `horizontal`, `vertical`, `range` floating capsule / multi-anchor waterline, `grouped`, or `diverging`; semantic soft-peer & focal gradients; up to 10 items) |
-| Multi-series trends, custom charts, or interactive parameter sliders | Native `generative_ui` | Inline `<agent-embed>` lightweight widget (`<= 450px`) or standalone interactive HTML app |
-| Optical cutaways, molecular mechanisms, or unphotographable concepts | Native `image-generator` | Custom generated technical / conceptual illustrations embedded inline |
+| Fast lookup, exact timing/dosage, short code snippet or one-line CLI fix | **None (Direct Prose)** | Instant plain text — zero tool calls |
+| Seeing real people, hardware, artifacts/artworks, botanical/tool traits, landmarks, or film stills | `prepare_photos` (MCP) | Block-safe `<p><img width="..." /></p>` rounded Retina WebP (`portrait` ~208px H · `object` ~360px W · `scene` ~610–720px W) |
+| Untangling systems, flows, code call-chains/state machines, physical cutaways, spatial layouts/routes, or lightweight curves/quadrants | `render_diagram` (MCP) | Autonomous bespoke vector SVG shaped to the real information topology — auto-sanitized, CJK-styled, and verified by deterministic XML + anti-overlap geometry linting (`svg_lint.py`) |
+| Comparing scalar metrics, price tiers, generational spec jumps, before/after pairs, or +/- deltas | `render_range_bars` (MCP) | Native minimalist SVG (`auto` selects `horizontal`, `vertical`, `range` floating capsule / multi-anchor waterline, `grouped`, or `diverging`; semantic soft-peer & focal gradients; up to 10 items) |
+| Multi-variable interactive calculators (finance/tax/TCO, probability, algorithms, physics) & dynamic exploration | Native `generative_ui` | Inline `<agent-embed>` lightweight widget (`<= 450px`) or standalone interactive HTML app |
+| Photorealistic lighting, complex 3D cutaways, or unphotographable conceptual scenes | Native `image-generator` | Custom generated illustrations with Simplified Chinese labels embedded inline |
 
 ---
 
@@ -188,9 +188,9 @@ Refresh or reload your Antigravity MCP configuration. The plugin registers under
 
 | Tool | Purpose | Key Parameters |
 | :--- | :--- | :--- |
-| `prepare_photos` | Concurrent real-photo fetching, YuNet validation, and type-adaptive rounded WebP rendering (1–18 items) | `items: [{ id, query, kind?: "portrait" \| "object" \| "scene", alt?, imageUrl? }]` |
-| `render_architecture` | Clean layered architecture SVG with optional right-side cross-cutting governance pillar | `title?, subtitle?, stages[2..7], links?, sideRail?` |
-| `render_range_bars` | Minimalist modern bar & range SVG with automatic content-driven form selection (`horizontal`, `vertical`, `range`, `grouped`, `diverging`) and semantic soft/focus palettes | `title?, subtitle?, mode?: "auto" \| "horizontal" \| "vertical" \| "range" \| "grouped" \| "diverging", unit?, reference?, seriesLabels?, items[1..10]` |
+| `prepare_photos` | Concurrent real-photo fetching, YuNet validation, bilingual/SKU-safe routing, and type-adaptive rounded WebP rendering (1–18 items) | `items: [{ id, query, kind?: "portrait" \| "object" \| "scene", alt?, imageUrl? }]` |
+| `render_diagram` | Autonomous bespoke vector SVG sanitizer, CJK font normalizer, and deterministic XML + geometry collision gate (`svg_lint.py`) | `title?, svg` |
+| `render_range_bars` | Minimalist modern bar & range SVG with automatic content-driven form selection (`horizontal`, `vertical`, `range`, `grouped`, `diverging`) and semantic soft/focus palettes | `title?, subtitle?, mode?: "auto" \| "horizontal" \| "vertical" \| "range" \| "grouped" \| "diverging", unit?, theme?, reference?, seriesLabels?, items[1..10]` |
 
 <details>
 <summary><strong>Example: <code>render_range_bars</code> JSON Payload</strong></summary>
@@ -231,7 +231,7 @@ To use `visual-reading` inside unattended Antigravity `/automation` sidecars (da
   "agent_permissions": {
     "access_grants": [
       "mcp(agy-inline-cards_cards/prepare_photos)",
-      "mcp(agy-inline-cards_cards/render_architecture)",
+      "mcp(agy-inline-cards_cards/render_diagram)",
       "mcp(agy-inline-cards_cards/render_range_bars)"
     ]
   }
@@ -261,7 +261,8 @@ agy-visual-reading/
     ├── index.mjs                                   # MCP server entry point (3 eager tools)
     ├── image_fetcher.mjs                           # Multi-source photo resolver + SKU/category guards + cache
     ├── process_image.py                            # OpenCV YuNet face guard + uncropped Retina rounded WebP
-    ├── svg_renderer.mjs                            # Layered architecture & multi-form bar/range SVG engine
+    ├── svg_renderer.mjs                            # Autonomous SVG sanitizer & multi-form bar/range SVG engine
+    ├── svg_lint.py                                 # UTF-8 deterministic XML + anti-overlap/overflow SVG geometry linter
     └── models/
         └── face_detection_yunet_2023mar.onnx       # Lightweight YuNet face detection model
 ```

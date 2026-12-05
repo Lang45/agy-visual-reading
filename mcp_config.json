@@ -13,7 +13,7 @@
         "prepare_photos": {
           "eager": true
         },
-        "render_architecture": {
+        "render_diagram": {
           "eager": true
         },
         "render_range_bars": {

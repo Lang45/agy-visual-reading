@@ -1,7 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+const __svgDirname = path.dirname(fileURLToPath(import.meta.url));
+const SVG_LINT_SCRIPT = path.join(__svgDirname, "svg_lint.py");
 
 const TONE_PALETTE = {
   blue: {
@@ -1698,4 +1704,136 @@ export function writeSvgAsset(mediaDir, prefix, svgText) {
     filePath,
     fileUrl: pathToFileURL(filePath).href,
   };
+}
+
+// ============================================================================
+// Autonomous Bespoke SVG Diagram Sanitizer, Font Enforcer & XML Validator
+// Replaces rigid swimlane templates so every diagram matches its real info topology.
+// ============================================================================
+export async function finalizeBespokeDiagramSvg(rawSvg) {
+  if (typeof rawSvg !== "string" || !rawSvg.trim()) {
+    return { ok: false, error: "svg 参数不能为空，请传入完整的 <svg ...>...</svg> 源码。" };
+  }
+
+  let s = rawSvg.trim();
+  // Strip accidental markdown code fences
+  s = s.replace(/^```(?:svg|xml|html)?\s*/i, "").replace(/\s*```$/i, "").trim();
+
+  const openIdx = s.search(/<svg\b/i);
+  const closeIdx = s.toLowerCase().lastIndexOf("</svg>");
+  if (openIdx < 0 || closeIdx < 0 || closeIdx <= openIdx) {
+    return { ok: false, error: "未检测到完整的 <svg ...>...</svg> 根节点。" };
+  }
+  s = s.slice(openIdx, closeIdx + 6);
+
+  // Strip dangerous / non-portable elements and handlers
+  s = s
+    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/<(iframe|object|embed)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*')/gi, "")
+    .replace(/\s(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript:|https?:|data:text\/html)[^"]*"|'\s*(?:javascript:|https?:|data:text\/html)[^']*')/gi, "");
+
+  // Auto-escape bare '&' in text/attributes (e.g. "AC & AP" -> "AC &amp; AP") while keeping valid entities
+  s = s.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
+
+  // Parse root <svg ...> opening tag
+  const tagEnd = s.indexOf(">");
+  if (tagEnd < 0) {
+    return { ok: false, error: "<svg> 起始标签未闭合。" };
+  }
+  let openTag = s.slice(0, tagEnd + 1);
+  let inner = s.slice(tagEnd + 1, s.length - 6);
+
+  if (!/\bxmlns\s*=/i.test(openTag)) {
+    openTag = openTag.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+
+  // Resolve viewBox & normalize display dimensions for crisp chat rendering
+  const vbMatch = openTag.match(/\bviewBox\s*=\s*["']\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']/i);
+  const wMatch = openTag.match(/\bwidth\s*=\s*["']\s*([\d.]+)(?:px)?\s*["']/i);
+  const hMatch = openTag.match(/\bheight\s*=\s*["']\s*([\d.]+)(?:px)?\s*["']/i);
+
+  let vbX = 0;
+  let vbY = 0;
+  let vbW = wMatch ? Number(wMatch[1]) : 760;
+  let vbH = hMatch ? Number(hMatch[1]) : 440;
+
+  if (vbMatch) {
+    vbX = Number(vbMatch[1]) || 0;
+    vbY = Number(vbMatch[2]) || 0;
+    vbW = Number(vbMatch[3]) || vbW;
+    vbH = Number(vbMatch[4]) || vbH;
+  } else {
+    if (!Number.isFinite(vbW) || vbW < 120) vbW = 760;
+    if (!Number.isFinite(vbH) || vbH < 80) vbH = 440;
+    openTag = openTag.replace(/>$/, ` viewBox="0 0 ${vbW} ${vbH}">`);
+  }
+
+  if (!Number.isFinite(vbW) || vbW < 100 || !Number.isFinite(vbH) || vbH < 60) {
+    return { ok: false, error: `viewBox 尺寸异常（${vbW}×${vbH}），请提供合理的正数宽高（建议宽 680–800）。` };
+  }
+
+  const dispW = Math.max(580, Math.min(820, Math.round(vbW)));
+  const dispH = Math.max(120, Math.round((dispW * vbH) / vbW));
+
+  if (/\bwidth\s*=/i.test(openTag)) {
+    openTag = openTag.replace(/\bwidth\s*=\s*["'][^"']*["']/i, `width="${dispW}"`);
+  } else {
+    openTag = openTag.replace(/>$/, ` width="${dispW}">`);
+  }
+  if (/\bheight\s*=/i.test(openTag)) {
+    openTag = openTag.replace(/\bheight\s*=\s*["'][^"']*["']/i, `height="${dispH}"`);
+  } else {
+    openTag = openTag.replace(/>$/, ` height="${dispH}">`);
+  }
+
+  // Inject clean unified sans-serif CJK typography so text never falls back to default serif fonts
+  const fontStyle = `<style>text, tspan { font-family: ${FONT_STACK}; }</style>`;
+
+  // Ensure opaque crisp white backdrop if the author did not draw a full-canvas background rect
+  const hasFullBg =
+    /<rect\b[^>]*\bwidth\s*=\s*["'](?:100%|[\d.]+)["'][^>]*\bfill\s*=\s*["'](?:#(?:fff|ffffff|f8fafc|fafbfc|fcfcfd|fefefe)|white)["']/i.test(
+      inner.slice(0, 1200)
+    ) ||
+    /<rect\b[^>]*\bfill\s*=\s*["'](?:#(?:fff|ffffff|f8fafc|fafbfc|fcfcfd|fefefe)|white)["'][^>]*\bwidth\s*=\s*["'](?:100%|[\d.]+)["']/i.test(
+      inner.slice(0, 1200)
+    );
+  const bgRect = hasFullBg
+    ? ""
+    : `<rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />`;
+
+  const finalSvg = `${openTag}${fontStyle}${bgRect}${inner}</svg>`;
+
+  // Verify strict XML well-formedness + text/box/ray geometric collision gate (~35ms)
+  try {
+    const child = execFileAsync("py", ["-3", SVG_LINT_SCRIPT], {
+      timeout: 3500,
+      maxBuffer: 256 * 1024,
+      env: { ...process.env, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
+    });
+    child.child.stdin.end(finalSvg, "utf8");
+    await child;
+  } catch (err) {
+    const code = err?.code;
+    const out = String(err?.stdout || err?.stderr || err?.message || "").trim();
+    if (code === 2 || /XML_ERROR|ParseError|not well-formed|mismatched tag/i.test(out)) {
+      return {
+        ok: false,
+        error: `SVG XML 语法校验未通过，请修正标签闭合或属性引号后重试：${out.slice(0, 260)}`,
+      };
+    }
+    if (code === 3 && out) {
+      return {
+        ok: false,
+        error: `SVG 排版几何自检发现遮挡或溢出，请微调坐标、缩短标签或放宽留白后重试：\n${out}`,
+      };
+    }
+    if (code !== "ENOENT") {
+      console.error(`[agy-inline-cards] svg_lint unexpected error (code=${code}):`, out.slice(0, 300));
+    }
+    // If python binary itself is unavailable, allow graceful fallback
+  }
+
+  return { ok: true, svg: finalSvg, width: dispW, height: dispH };
 }

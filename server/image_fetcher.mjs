@@ -49,9 +49,12 @@ const OBJECT_QUERY_MAP = {
 const PORTRAIT_STOPWORDS_RE =
   /\b(official|portrait|headshot|photo|photograph|picture|image|actor|actress|executive|ceo|svp|vp|cto|president|chief|scientist|researcher|director|google|deepmind|alphabet|cloud|labs|studio|ai|antigravity|windsurf|codeium|youtube|dexter|cast|profile|smiling|close-up|closeup|computer|global|affairs|responsibility|research|knowledge|information|platforms|devices|infrastructure)\b/gi;
 
+const CJK_FLUFF_RE = /(?:高清|实拍|全景|摄影|外景|风景|照片|官图|外观|图片|产品|开箱|剧照|场景|正面|特写|大图)/g;
+
 function extractCleanWikiSubject(query) {
   const cleaned = (query || "")
     .replace(PORTRAIT_STOPWORDS_RE, " ")
+    .replace(CJK_FLUFF_RE, " ")
     .replace(/[,/|()（）[\]【】]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -174,10 +177,10 @@ async function fetchWikiSummaryThumb(lang, title, fullQuery = "") {
   return null;
 }
 
-async function searchWikiThumb(lang, query) {
+async function searchWikiThumb(lang, query, thumbSize = 520) {
   if (!query || query.length < 2) return null;
   const q = encodeURIComponent(query.trim());
-  const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${q}&gsrlimit=3&prop=pageimages|info&inprop=url&pithumbsize=520&format=json&origin=*`;
+  const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${q}&gsrlimit=3&prop=pageimages|info&inprop=url&pithumbsize=${thumbSize}&format=json&origin=*`;
   try {
     const resp = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, 3500);
     if (!resp.ok) return null;
@@ -257,22 +260,42 @@ function enrichSearchQuery(rawQuery, kind) {
     return `${q} official portrait headshot`;
   }
   if (kind === "scene") {
-    if (/(still|scene|frame|episode|screenshot|cluster|hardware|datacenter|campus|interior|landscape|wide|photo)/i.test(low)) {
+    const hasCjk = /[\u4e00-\u9fff]/.test(q);
+    if (
+      /(still|scene|frame|episode|screenshot|cluster|hardware|datacenter|campus|interior|landscape|wide|photo)/i.test(low) ||
+      (hasCjk && /(实拍|摄影|风景|外景|剧照|照片|高清|全景|建筑|风光)/.test(q))
+    ) {
       return q;
     }
-    const hasCjk = /[\u4e00-\u9fff]/.test(q);
-    return hasCjk ? `高清 ${q} 场景实拍剧照` : `${q} wide scene still photo`;
+    return hasCjk ? `${q} 实拍全景` : `${q} wide scene still photo`;
   }
   const mapped = OBJECT_QUERY_MAP[low];
   if (mapped) return mapped;
-  if (/(beautiful|fresh|close|photo|photography|aesthetic|high quality|product|studio|card|gpu)/i.test(low)) {
+  const hasCjk = /[\u4e00-\u9fff]/.test(q);
+  if (
+    /(beautiful|fresh|close|photo|photography|aesthetic|high quality|product|studio|card|gpu)/i.test(low) ||
+    (hasCjk && /(实拍|外观|产品|照片|开箱|官网|官图)/.test(q))
+  ) {
     return q;
   }
-  const hasCjk = /[\u4e00-\u9fff]/.test(q);
-  return hasCjk ? `高清 好看的 ${q} 实拍照片` : `beautiful ${q} clean photography`;
+  if (hasCjk) {
+    return parseObjectQuery(q).isSpecificProduct ? `${q} 产品官图 实拍` : `${q} 清晰实拍`;
+  }
+  return `beautiful ${q} clean photography`;
 }
 
 const OBJECT_FLUFF_WORDS = new Set([
+  "实拍",
+  "照片",
+  "官图",
+  "外观",
+  "高清",
+  "图片",
+  "产品",
+  "开箱",
+  "正面",
+  "特写",
+  "大图",
   "photo",
   "photos",
   "photograph",
@@ -529,7 +552,12 @@ function buildRelaxedObjectQuery(rawQuery) {
   }
   if (keep.length === 0) return "";
   const base = keep.join(" ");
-  const candidate = /\b(photo|product)\b/i.test(base) ? base : `${base} product photo`;
+  const hasCjk = /[\u4e00-\u9fff]/.test(base);
+  const candidate = /\b(photo|product)\b/i.test(base) || /(实拍|官图|照片)/.test(base)
+    ? base
+    : hasCjk
+      ? `${base} 产品实拍`
+      : `${base} product photo`;
   return candidate.toLowerCase() === rawQuery.trim().toLowerCase() ? "" : candidate;
 }
 
@@ -642,6 +670,8 @@ async function searchTavilyPhoto(query, kind, skipEnrich = false) {
           const hasDesc = dl.length > 10;
 
           if (objMeta?.isSpecificProduct) {
+            const hasCjkQuery = /[\u4e00-\u9fff]/.test(query);
+            const isCnTechHost = /(mi-img\.com|xiaomi|360buyimg|jd\.com|smzdm|zol\.com|ithome|mydrivers|tp-link|zte|huawei|vmall|alicdn|sinaimg|sohu|pconline|126\.net|chiphell)/i.test(ul);
             let matchedCodes = 0;
             for (const code of objMeta.modelCodes) {
               if (tokenMatchesHaystack(code, hay, compactHay)) {
@@ -649,11 +679,14 @@ async function searchTavilyPhoto(query, kind, skipEnrich = false) {
                 matchedCodes++;
               }
             }
+            const latinSubjectWords = objMeta.subjectWords.filter((w) => !/[\u4e00-\u9fff]/.test(w));
             let matchedSub = 0;
+            let matchedLatinSub = 0;
             for (const sw of objMeta.subjectWords) {
               if (tokenMatchesHaystack(sw, hay, compactHay)) {
                 score += 10;
                 matchedSub++;
+                if (!/[\u4e00-\u9fff]/.test(sw)) matchedLatinSub++;
               }
             }
             for (const cw of objMeta.categoryWords) {
@@ -663,12 +696,13 @@ async function searchTavilyPhoto(query, kind, skipEnrich = false) {
             }
 
             // Hard guard: reject wrong-SKU images when query contains explicit model codes (e.g. Px7 S2e / WH-1000XM5)
+            // Soften penalty for hash-URL Chinese official/retail CDNs where Tavily's English vision caption omits SKU text
             if (objMeta.modelCodes.length > 0 && matchedCodes === 0 && hasDesc) {
-              score -= 70;
+              score -= hasCjkQuery && isCnTechHost ? 12 : 70;
             } else if (objMeta.modelCodes.length >= 2 && matchedCodes < objMeta.modelCodes.length && hasDesc) {
               score -= 18;
             }
-            if (objMeta.subjectWords.length >= 2 && matchedSub === 0 && hasDesc) {
+            if (latinSubjectWords.length >= 2 && matchedLatinSub === 0 && matchedCodes === 0 && hasDesc) {
               score -= 50;
             }
 
@@ -757,9 +791,22 @@ async function resolveQueryToImageCandidates(query, kind) {
   }
 
   if (kind === "scene") {
+    const hasCjk = /[\u4e00-\u9fff]/.test(q);
+    if (hasCjk && !/(剧照|电影|电视剧|影视|still|episode)/i.test(q)) {
+      const cleanName = extractCleanWikiSubject(q);
+      const [wikiDirect, wikiSearch, tvList] = await Promise.all([
+        fetchWikiSummaryThumb("zh", cleanName, q),
+        searchWikiThumb("zh", cleanName, 1024),
+        searchTavilyPhoto(q, "scene"),
+      ]);
+      if (wikiDirect) pushUnique(wikiDirect);
+      for (const c of tvList) pushUnique(c);
+      if (wikiSearch) pushUnique(wikiSearch);
+      return out;
+    }
     const tvList = await searchTavilyPhoto(q, "scene");
     for (const c of tvList) pushUnique(c);
-    if (out.length < 3 && !/[\u4e00-\u9fff]/.test(q)) {
+    if (out.length < 3 && !hasCjk) {
       const ov = await searchOpenversePhoto(q);
       if (ov) pushUnique(ov);
     }
